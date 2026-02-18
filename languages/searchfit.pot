@@ -1,0 +1,312 @@
+# Copyright (C) 2026 SearchFIT
+# This file is distributed under the same license as the SearchFIT plugin.
+msgid ""
+msgstr ""
+"Project-Id-Version: SearchFIT 1.0.0\n"
+"Report-Msgid-Bugs-To: https://searchfit.ai/support\n"
+"Last-Translator: SearchFIT <support@searchfit.ai>\n"
+"Language-Team: SearchFIT <support@searchfit.ai>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-01-29T00:00:00+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.9.0\n"
+"X-Domain: searchfit\n"
+
+#. Plugin Name of the plugin
+msgid "SearchFIT"
+msgstr ""
+
+#. Plugin URI of the plugin
+msgid "https://searchfit.ai"
+msgstr ""
+
+#. Description of the plugin
+msgid "Receive articles via webhook API to automatically create WordPress posts with images, categories, and tags."
+msgstr ""
+
+#. Author of the plugin
+msgid "SearchFIT"
+msgstr ""
+
+#. Author URI of the plugin
+msgid "https://searchfit.ai"
+msgstr ""
+
+#: searchfit.php:133
+#: searchfit.php:134
+msgid "SearchFIT"
+msgstr ""
+
+#: searchfit.php:197
+msgid "Copied!"
+msgstr ""
+
+#: searchfit.php:198
+msgid "Failed to copy"
+msgstr ""
+
+#: searchfit.php:199
+msgid "Are you sure you want to regenerate the API key? The old key will stop working immediately."
+msgstr ""
+
+#: searchfit.php:200
+msgid "Regenerating..."
+msgstr ""
+
+#: searchfit.php:201
+msgid "Failed to regenerate API key. Please try again."
+msgstr ""
+
+#: searchfit.php:215
+msgid "Security check failed."
+msgstr ""
+
+#: searchfit.php:224
+msgid "You do not have permission to perform this action."
+msgstr ""
+
+#: searchfit.php:235
+msgid "API key regenerated successfully."
+msgstr ""
+
+#: admin/views/admin-page.php:34
+msgid "SearchFIT Logo"
+msgstr ""
+
+#: admin/views/admin-page.php:55
+msgid "API Credentials"
+msgstr ""
+
+#: admin/views/admin-page.php:56
+msgid "Use these credentials to send articles to your WordPress site."
+msgstr ""
+
+#: admin/views/admin-page.php:61
+msgid "API Key"
+msgstr ""
+
+#: admin/views/admin-page.php:70
+msgid "Copy API Key"
+msgstr ""
+
+#: admin/views/admin-page.php:75
+msgid "Copied!"
+msgstr ""
+
+#: admin/views/admin-page.php:82
+msgid "Webhook URL"
+msgstr ""
+
+#: admin/views/admin-page.php:91
+msgid "Copy Webhook URL"
+msgstr ""
+
+#: admin/views/admin-page.php:106
+msgid "Regenerate API Key"
+msgstr ""
+
+#: admin/views/admin-page.php:123
+msgid "How it Works"
+msgstr ""
+
+#: admin/views/admin-page.php:124
+msgid "Send articles to your WordPress site programmatically via our REST API."
+msgstr ""
+
+#: admin/views/admin-page.php:130
+msgid "Copy your API Key and Webhook URL from the credentials card"
+msgstr ""
+
+#: admin/views/admin-page.php:134
+msgid "Send a POST request with your article data (title, content, categories)"
+msgstr ""
+
+#: admin/views/admin-page.php:138
+msgid "Your article is automatically created as a WordPress post"
+msgstr ""
+
+#: admin/views/admin-page.php:144
+msgid "View API Documentation"
+msgstr ""
+
+#: admin/views/admin-page.php:162
+msgid "API Documentation"
+msgstr ""
+
+#: admin/views/admin-page.php:163
+msgid "Learn how to use the SearchFIT webhook API"
+msgstr ""
+
+#: admin/views/admin-page.php:165
+msgid "Close"
+msgstr ""
+
+#: admin/views/admin-page.php:181
+msgid "Quick Start"
+msgstr ""
+
+#: admin/views/admin-page.php:183
+msgid "Send a POST request to create articles programmatically. Perfect for automated content workflows."
+msgstr ""
+
+#: admin/views/admin-page.php:204
+msgid "Endpoints"
+msgstr ""
+
+#: admin/views/admin-page.php:212
+msgid "Create a new article"
+msgstr ""
+
+#: admin/views/admin-page.php:219
+msgid "Check API status"
+msgstr ""
+
+#: admin/views/admin-page.php:232
+msgid "Authentication"
+msgstr ""
+
+#: admin/views/admin-page.php:234
+msgid "Include your API key in the request header:"
+msgstr ""
+
+#: admin/views/admin-page.php:246
+msgid "You can also use Bearer token:"
+msgstr ""
+
+#: admin/views/admin-page.php:261
+msgid "Request Parameters"
+msgstr ""
+
+#: admin/views/admin-page.php:268
+msgid "title"
+msgstr ""
+
+#: admin/views/admin-page.php:270
+msgid "required"
+msgstr ""
+
+#: admin/views/admin-page.php:272
+msgid "The article title"
+msgstr ""
+
+#: admin/views/admin-page.php:278
+msgid "content"
+msgstr ""
+
+#: admin/views/admin-page.php:282
+msgid "The article content (HTML allowed)"
+msgstr ""
+
+#: admin/views/admin-page.php:288
+msgid "status"
+msgstr ""
+
+#: admin/views/admin-page.php:290
+msgid "optional"
+msgstr ""
+
+#: admin/views/admin-page.php:292
+msgid "Post status: draft, publish, or pending"
+msgstr ""
+
+#: admin/views/admin-page.php:298
+msgid "excerpt"
+msgstr ""
+
+#: admin/views/admin-page.php:302
+msgid "Article excerpt/summary"
+msgstr ""
+
+#: admin/views/admin-page.php:308
+msgid "categories"
+msgstr ""
+
+#: admin/views/admin-page.php:312
+msgid "Category names or IDs"
+msgstr ""
+
+#: admin/views/admin-page.php:318
+msgid "tags"
+msgstr ""
+
+#: admin/views/admin-page.php:322
+msgid "Tag names to assign"
+msgstr ""
+
+#: admin/views/admin-page.php:328
+msgid "featured_image_url"
+msgstr ""
+
+#: admin/views/admin-page.php:332
+msgid "URL of featured image"
+msgstr ""
+
+#: admin/views/admin-page.php:345
+msgid "Success Response"
+msgstr ""
+
+#: admin/views/admin-page.php:361
+msgid "Full Example"
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:93
+msgid "The article title."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:99
+msgid "The article content (HTML allowed)."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:107
+msgid "The post status."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:113
+msgid "The article excerpt."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:119
+msgid "Array of category names or IDs."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:125
+msgid "Array of tag names."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:131
+msgid "URL of the featured image."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:137
+msgid "Featured image with metadata."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:142
+msgid "Array of content images."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:147
+msgid "Custom meta fields."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:171
+msgid "API key is required. Include it in the X-SearchFIT-API-Key header."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:181
+msgid "API key has not been configured on this site."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:189
+msgid "Invalid API key."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:311
+msgid "Article created successfully."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:543
+msgid "SearchFIT webhook is operational."
+msgstr ""
