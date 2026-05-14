@@ -26,22 +26,33 @@ if ( empty( $searchfit_webhook_api_key ) ) {
 $searchfit_webhook_url = SearchFIT_Webhook::get_webhook_url();
 $searchfit_media_url   = SearchFIT_Webhook::get_media_url();
 
-// Handle settings update.
-if ( isset( $_POST['searchfit_save_settings'] ) && check_admin_referer( 'searchfit_settings', 'searchfit_settings_nonce' ) ) {
-    $searchfit_default_author = isset( $_POST['searchfit_default_author'] ) ? absint( $_POST['searchfit_default_author'] ) : 0;
-    update_option( 'searchfit_default_author', $searchfit_default_author );
-    echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Settings saved successfully.', 'searchfit' ) . '</p></div>';
+// Settings values. All persistence flows through the WordPress Settings API
+// (registered in searchfit.php::register_settings) so the form below uses
+// settings_fields() / options.php — that gives us nonce-protected CSRF, the
+// canonical sanitize_callbacks, and the standard "Settings saved" notice.
+$searchfit_default_author       = (int) get_option( 'searchfit_default_author', 0 );
+$searchfit_default_post_status  = get_option( 'searchfit_default_post_status', 'draft' );
+if ( ! in_array( $searchfit_default_post_status, array( 'draft', 'publish', 'pending' ), true ) ) {
+    $searchfit_default_post_status = 'draft';
 }
+$searchfit_default_category     = (int) get_option( 'searchfit_default_category', 0 );
+$searchfit_default_tags         = get_option( 'searchfit_default_tags', array() );
+if ( ! is_array( $searchfit_default_tags ) ) {
+    $searchfit_default_tags = array();
+}
+$searchfit_default_tags         = array_map( 'intval', $searchfit_default_tags );
+$searchfit_allow_embeds         = (bool) get_option( 'searchfit_allow_embeds', false );
+$searchfit_strip_duplicate_hero = (bool) get_option( 'searchfit_strip_duplicate_hero', false );
 
-$searchfit_default_author = get_option( 'searchfit_default_author', 0 );
-
-// Get all users who can publish posts.
-$searchfit_users = get_users(
+// Dropdown source data.
+$searchfit_users      = get_users(
     array(
         'orderby' => 'display_name',
         'order'   => 'ASC',
     )
 );
+$searchfit_categories = get_categories( array( 'hide_empty' => false ) );
+$searchfit_all_tags   = get_tags( array( 'hide_empty' => false ) );
 ?>
 
 <div class="wrap searchfit-welcome-page">
@@ -145,62 +156,6 @@ $searchfit_users = get_users(
                     <?php esc_html_e( 'Regenerate API Key', 'searchfit' ); ?>
                 </button>
 
-                <!-- Default Author Section -->
-                <div style="margin-top: 24px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
-                    <div style="margin-bottom: 16px;">
-                        <h4 style="font-size: 13px; font-weight: 600; color: #1d2327; margin: 0 0 4px 0; text-transform: uppercase; letter-spacing: 0.05em;">
-                            <?php esc_html_e( 'Default Author', 'searchfit' ); ?>
-                        </h4>
-                        <p style="font-size: 13px; color: #646970; margin: 0;">
-                            <?php esc_html_e( 'Select which user to publish content as when no author_id is specified', 'searchfit' ); ?>
-                        </p>
-                    </div>
-
-                    <form method="post" action="">
-                        <?php wp_nonce_field( 'searchfit_settings', 'searchfit_settings_nonce' ); ?>
-                        
-                        <div style="margin-bottom: 16px;">
-                            <select 
-                                name="searchfit_default_author" 
-                                id="searchfit_default_author" 
-                                style="width: 100%; padding: 10px 12px; border: 1px solid #dcdcde; border-radius: 6px; font-size: 14px; background: #fff; color: #1d2327;"
-                            >
-                                <option value="0" <?php selected( $searchfit_default_author, 0 ); ?>>
-                                    <?php esc_html_e( 'Auto-detect (First Administrator)', 'searchfit' ); ?>
-                                </option>
-                                <?php foreach ( $searchfit_users as $searchfit_user ) : ?>
-                                    <option value="<?php echo esc_attr( $searchfit_user->ID ); ?>" <?php selected( $searchfit_default_author, $searchfit_user->ID ); ?>>
-                                        <?php 
-                                        echo esc_html( $searchfit_user->display_name );
-                                        echo ' (' . esc_html( $searchfit_user->user_login ) . ')';
-                                        if ( ! empty( $searchfit_user->roles ) ) {
-                                            echo ' - ' . esc_html( ucfirst( $searchfit_user->roles[0] ) );
-                                        }
-                                        ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            
-                            <p style="margin: 8px 0 0 0; font-size: 12px; color: #646970; line-height: 1.5;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle; margin-right: 4px;">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <path d="M12 16v-4"></path>
-                                    <path d="M12 8h.01"></path>
-                                </svg>
-                                <?php esc_html_e( 'This user will be set as the author when creating posts via API. You can override this by passing author_id in your API request.', 'searchfit' ); ?>
-                            </p>
-                        </div>
-
-                        <button type="submit" name="searchfit_save_settings" class="searchfit-btn searchfit-btn-primary" style="width: 100%;">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-                                <polyline points="17 21 17 13 7 13 7 21"></polyline>
-                                <polyline points="7 3 7 8 15 8"></polyline>
-                            </svg>
-                            <?php esc_html_e( 'Save Settings', 'searchfit' ); ?>
-                        </button>
-                    </form>
-                </div>
             </div>
         </div>
 
@@ -247,6 +202,124 @@ $searchfit_users = get_users(
             </div>
         </div>
     </div>
+
+    <!-- Webhook Defaults card. All persistence flows through options.php so we
+         get a CSRF nonce from settings_fields() and the canonical
+         sanitize_callbacks registered in searchfit.php. -->
+    <div class="searchfit-card-item searchfit-card-defaults" style="margin-top: 24px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 28px;">
+        <div style="margin-bottom: 20px;">
+            <h2 style="font-size: 18px; font-weight: 600; color: #1d2327; margin: 0 0 6px 0;">
+                <?php esc_html_e( 'Webhook Defaults', 'searchfit' ); ?>
+            </h2>
+            <p style="font-size: 13px; color: #646970; margin: 0;">
+                <?php esc_html_e( 'These values are applied when an incoming webhook does not supply them. Explicit fields in the request always override these defaults.', 'searchfit' ); ?>
+            </p>
+        </div>
+
+        <?php settings_errors( 'searchfit_settings' ); ?>
+
+        <form method="post" action="options.php">
+            <?php settings_fields( 'searchfit_settings' ); ?>
+
+            <!-- Default post status -->
+            <div style="margin-bottom: 20px;">
+                <label for="searchfit_default_post_status" style="display: block; font-size: 13px; font-weight: 600; color: #1d2327; margin: 0 0 6px 0;">
+                    <?php esc_html_e( 'Default post status', 'searchfit' ); ?>
+                </label>
+                <select name="searchfit_default_post_status" id="searchfit_default_post_status" style="width: 100%; max-width: 400px; padding: 10px 12px; border: 1px solid #dcdcde; border-radius: 6px; font-size: 14px;">
+                    <option value="draft" <?php selected( $searchfit_default_post_status, 'draft' ); ?>><?php esc_html_e( 'Draft (review before publishing)', 'searchfit' ); ?></option>
+                    <option value="publish" <?php selected( $searchfit_default_post_status, 'publish' ); ?>><?php esc_html_e( 'Publish immediately', 'searchfit' ); ?></option>
+                    <option value="pending" <?php selected( $searchfit_default_post_status, 'pending' ); ?>><?php esc_html_e( 'Pending review', 'searchfit' ); ?></option>
+                </select>
+                <p style="margin: 6px 0 0; font-size: 12px; color: #646970;"><?php esc_html_e( 'Used when the webhook payload omits the "status" field.', 'searchfit' ); ?></p>
+            </div>
+
+            <!-- Default author -->
+            <div style="margin-bottom: 20px;">
+                <label for="searchfit_default_author" style="display: block; font-size: 13px; font-weight: 600; color: #1d2327; margin: 0 0 6px 0;">
+                    <?php esc_html_e( 'Default author', 'searchfit' ); ?>
+                </label>
+                <select name="searchfit_default_author" id="searchfit_default_author" style="width: 100%; max-width: 400px; padding: 10px 12px; border: 1px solid #dcdcde; border-radius: 6px; font-size: 14px;">
+                    <option value="0" <?php selected( $searchfit_default_author, 0 ); ?>><?php esc_html_e( 'Auto-detect (first administrator)', 'searchfit' ); ?></option>
+                    <?php foreach ( $searchfit_users as $searchfit_user ) : ?>
+                        <option value="<?php echo esc_attr( $searchfit_user->ID ); ?>" <?php selected( $searchfit_default_author, $searchfit_user->ID ); ?>>
+                            <?php
+                            echo esc_html( $searchfit_user->display_name );
+                            echo ' (' . esc_html( $searchfit_user->user_login ) . ')';
+                            if ( ! empty( $searchfit_user->roles ) ) {
+                                echo ' — ' . esc_html( ucfirst( $searchfit_user->roles[0] ) );
+                            }
+                            ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <p style="margin: 6px 0 0; font-size: 12px; color: #646970;"><?php esc_html_e( 'Used when the webhook payload omits "author_id".', 'searchfit' ); ?></p>
+            </div>
+
+            <!-- Default category -->
+            <div style="margin-bottom: 20px;">
+                <label for="searchfit_default_category" style="display: block; font-size: 13px; font-weight: 600; color: #1d2327; margin: 0 0 6px 0;">
+                    <?php esc_html_e( 'Default category', 'searchfit' ); ?>
+                </label>
+                <select name="searchfit_default_category" id="searchfit_default_category" style="width: 100%; max-width: 400px; padding: 10px 12px; border: 1px solid #dcdcde; border-radius: 6px; font-size: 14px;">
+                    <option value="0" <?php selected( $searchfit_default_category, 0 ); ?>><?php esc_html_e( '— None —', 'searchfit' ); ?></option>
+                    <?php foreach ( $searchfit_categories as $searchfit_category ) : ?>
+                        <option value="<?php echo esc_attr( $searchfit_category->term_id ); ?>" <?php selected( $searchfit_default_category, $searchfit_category->term_id ); ?>>
+                            <?php echo esc_html( $searchfit_category->name ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <p style="margin: 6px 0 0; font-size: 12px; color: #646970;"><?php esc_html_e( 'Applied to new posts when the webhook payload omits "categories". Has no effect on posts updated via slug.', 'searchfit' ); ?></p>
+            </div>
+
+            <!-- Default tags -->
+            <div style="margin-bottom: 20px;">
+                <label for="searchfit_default_tags" style="display: block; font-size: 13px; font-weight: 600; color: #1d2327; margin: 0 0 6px 0;">
+                    <?php esc_html_e( 'Default tags', 'searchfit' ); ?>
+                </label>
+                <?php if ( empty( $searchfit_all_tags ) ) : ?>
+                    <p style="font-size: 13px; color: #646970; margin: 0;"><?php esc_html_e( 'No tags exist yet. Create some under Posts → Tags.', 'searchfit' ); ?></p>
+                <?php else : ?>
+                    <select name="searchfit_default_tags[]" id="searchfit_default_tags" multiple size="6" style="width: 100%; max-width: 400px; padding: 8px; border: 1px solid #dcdcde; border-radius: 6px; font-size: 14px; min-height: 140px;">
+                        <?php foreach ( $searchfit_all_tags as $searchfit_tag ) : ?>
+                            <option value="<?php echo esc_attr( $searchfit_tag->term_id ); ?>" <?php selected( in_array( (int) $searchfit_tag->term_id, $searchfit_default_tags, true ) ); ?>>
+                                <?php echo esc_html( $searchfit_tag->name ); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <p style="margin: 6px 0 0; font-size: 12px; color: #646970;"><?php esc_html_e( 'Hold Ctrl / Cmd to select multiple. Applied to new posts when the webhook omits "tags".', 'searchfit' ); ?></p>
+                <?php endif; ?>
+            </div>
+
+            <!-- Embed allowlist toggle -->
+            <div style="margin-bottom: 20px; padding: 16px; background: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                    <input type="checkbox" name="searchfit_allow_embeds" id="searchfit_allow_embeds" value="1" <?php checked( $searchfit_allow_embeds, true ); ?> style="margin-top: 3px;" />
+                    <span>
+                        <span style="display: block; font-size: 13px; font-weight: 600; color: #1d2327;"><?php esc_html_e( 'Allow video & audio embeds in webhook content', 'searchfit' ); ?></span>
+                        <span style="display: block; margin-top: 4px; font-size: 12px; color: #646970; line-height: 1.5;">
+                            <?php esc_html_e( 'When enabled, <iframe> tags in incoming content are kept only if their src host is on the allowlist (YouTube, Vimeo, SoundCloud, Spotify, Loom, TikTok, Apple Podcasts, Dailymotion). All other iframes are stripped. Disabled by default for safety.', 'searchfit' ); ?>
+                        </span>
+                    </span>
+                </label>
+            </div>
+
+            <!-- Strip duplicate hero toggle -->
+            <div style="margin-bottom: 20px; padding: 16px; background: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                    <input type="checkbox" name="searchfit_strip_duplicate_hero" id="searchfit_strip_duplicate_hero" value="1" <?php checked( $searchfit_strip_duplicate_hero, true ); ?> style="margin-top: 3px;" />
+                    <span>
+                        <span style="display: block; font-size: 13px; font-weight: 600; color: #1d2327;"><?php esc_html_e( 'Strip duplicate hero from body', 'searchfit' ); ?></span>
+                        <span style="display: block; margin-top: 4px; font-size: 12px; color: #646970; line-height: 1.5;">
+                            <?php esc_html_e( 'When the request supplies a featured image, remove the first <h1> and first <img> from the body content so the hero is not displayed twice.', 'searchfit' ); ?>
+                        </span>
+                    </span>
+                </label>
+            </div>
+
+            <?php submit_button( __( 'Save Defaults', 'searchfit' ), 'primary', 'submit', false ); ?>
+        </form>
+    </div>
 </div>
 
 <!-- API Documentation Sheet -->
@@ -281,7 +354,7 @@ $searchfit_users = get_users(
                     <div class="searchfit-code-block searchfit-code-block-dark">
 <pre>curl -X POST "<?php echo esc_url( $searchfit_webhook_url ); ?>" \
   -H "Content-Type: application/json" \
-  -H "X-SearchFIT-API-Key: YOUR_API_KEY" \
+  -H "X-API-Key: YOUR_API_KEY" \
   -d '{
     "title": "My New Article",
     "content": "&lt;p&gt;Content here...&lt;/p&gt;",
@@ -323,7 +396,7 @@ $searchfit_users = get_users(
                             </div>
                         </div>
                         <div class="searchfit-endpoint-card">
-                            <div class="searchfit-endpoint-method put">PUT</div>
+                            <div class="searchfit-endpoint-method post">POST</div>
                             <div class="searchfit-endpoint-info">
                                 <code class="searchfit-endpoint-path">/wp-json/searchfit/v1/articles/{id}</code>
                                 <span class="searchfit-endpoint-desc"><?php esc_html_e( 'Update an article', 'searchfit' ); ?></span>
@@ -358,7 +431,7 @@ $searchfit_users = get_users(
                     <p><?php esc_html_e( 'Include your API key in the request header:', 'searchfit' ); ?></p>
 
                     <div class="searchfit-code-block">
-<pre>X-SearchFIT-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?></pre>
+<pre>X-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?></pre>
                     </div>
 
                     <p class="searchfit-doc-note">
@@ -397,11 +470,20 @@ $searchfit_users = get_users(
 
                         <div class="searchfit-param-item">
                             <div class="searchfit-param-header">
+                                <code class="searchfit-param-name">slug</code>
+                                <span class="searchfit-param-type">string</span>
+                                <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
+                            </div>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'Post slug. If a post with this slug already exists, it is updated instead of duplicated (idempotent re-publish).', 'searchfit' ); ?></p>
+                        </div>
+
+                        <div class="searchfit-param-item">
+                            <div class="searchfit-param-header">
                                 <code class="searchfit-param-name">content</code>
                                 <span class="searchfit-param-type">string</span>
                                 <span class="searchfit-param-required"><?php esc_html_e( 'required', 'searchfit' ); ?></span>
                             </div>
-                            <p class="searchfit-param-desc"><?php esc_html_e( 'The article content (HTML allowed)', 'searchfit' ); ?></p>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'The article content (HTML allowed). Iframes are stripped unless embeds are enabled in settings.', 'searchfit' ); ?></p>
                         </div>
 
                         <div class="searchfit-param-item">
@@ -424,11 +506,38 @@ $searchfit_users = get_users(
 
                         <div class="searchfit-param-item">
                             <div class="searchfit-param-header">
+                                <code class="searchfit-param-name">meta_description</code>
+                                <span class="searchfit-param-type">string</span>
+                                <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
+                            </div>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'SEO meta description. Synced to Yoast SEO, Rank Math, SEOPress, and AIOSEO.', 'searchfit' ); ?></p>
+                        </div>
+
+                        <div class="searchfit-param-item">
+                            <div class="searchfit-param-header">
+                                <code class="searchfit-param-name">keywords</code>
+                                <span class="searchfit-param-type">string</span>
+                                <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
+                            </div>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'SEO focus keyword(s). Synced to all installed SEO plugins.', 'searchfit' ); ?></p>
+                        </div>
+
+                        <div class="searchfit-param-item">
+                            <div class="searchfit-param-header">
+                                <code class="searchfit-param-name">language</code>
+                                <span class="searchfit-param-type">string</span>
+                                <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
+                            </div>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'Language code (e.g. en, fr, de). Applied via Polylang or WPML if installed.', 'searchfit' ); ?></p>
+                        </div>
+
+                        <div class="searchfit-param-item">
+                            <div class="searchfit-param-header">
                                 <code class="searchfit-param-name">categories</code>
                                 <span class="searchfit-param-type">array</span>
                                 <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
                             </div>
-                            <p class="searchfit-param-desc"><?php esc_html_e( 'Category names or IDs', 'searchfit' ); ?></p>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'Category names or IDs. Missing categories are created automatically.', 'searchfit' ); ?></p>
                         </div>
 
                         <div class="searchfit-param-item">
@@ -437,7 +546,7 @@ $searchfit_users = get_users(
                                 <span class="searchfit-param-type">array</span>
                                 <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
                             </div>
-                            <p class="searchfit-param-desc"><?php esc_html_e( 'Tag names to assign', 'searchfit' ); ?></p>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'Tag names to assign.', 'searchfit' ); ?></p>
                         </div>
 
                         <div class="searchfit-param-item">
@@ -446,7 +555,25 @@ $searchfit_users = get_users(
                                 <span class="searchfit-param-type">string</span>
                                 <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
                             </div>
-                            <p class="searchfit-param-desc"><?php esc_html_e( 'URL of featured image', 'searchfit' ); ?></p>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'URL of the featured image. Private/loopback IPs are rejected.', 'searchfit' ); ?></p>
+                        </div>
+
+                        <div class="searchfit-param-item">
+                            <div class="searchfit-param-header">
+                                <code class="searchfit-param-name">featured_image</code>
+                                <span class="searchfit-param-type">object</span>
+                                <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
+                            </div>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'Featured image with metadata: { url, alt, caption, title, description } — or { attachment_id } to reuse an existing media item.', 'searchfit' ); ?></p>
+                        </div>
+
+                        <div class="searchfit-param-item">
+                            <div class="searchfit-param-header">
+                                <code class="searchfit-param-name">images</code>
+                                <span class="searchfit-param-type">array</span>
+                                <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
+                            </div>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'Inline content images. Each item: { placeholder, url, alt, caption, title, align, size }. Placeholders in content are replaced with rendered <figure> blocks.', 'searchfit' ); ?></p>
                         </div>
 
                         <div class="searchfit-param-item">
@@ -455,7 +582,7 @@ $searchfit_users = get_users(
                                 <span class="searchfit-param-type">integer</span>
                                 <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
                             </div>
-                            <p class="searchfit-param-desc"><?php esc_html_e( 'WordPress user ID to assign as author', 'searchfit' ); ?></p>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'WordPress user ID to assign as author.', 'searchfit' ); ?></p>
                         </div>
 
                         <div class="searchfit-param-item">
@@ -464,7 +591,7 @@ $searchfit_users = get_users(
                                 <span class="searchfit-param-type">object</span>
                                 <span class="searchfit-param-optional"><?php esc_html_e( 'optional', 'searchfit' ); ?></span>
                             </div>
-                            <p class="searchfit-param-desc"><?php esc_html_e( 'Custom meta fields (any key-value pairs)', 'searchfit' ); ?></p>
+                            <p class="searchfit-param-desc"><?php esc_html_e( 'Custom meta fields. Underscore-prefixed keys (e.g. _edit_lock, _thumbnail_id) are rejected; non-prefixed keys are stored as searchfit_<key>.', 'searchfit' ); ?></p>
                         </div>
                     </div>
                 </div>
@@ -509,7 +636,7 @@ $searchfit_users = get_users(
                         </h4>
                         <div class="searchfit-code-block searchfit-code-block-dark">
 <pre>curl "<?php echo esc_url( $searchfit_webhook_url ); ?>?per_page=20&status=publish" \
-  -H "X-SearchFIT-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>"</pre>
+  -H "X-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>"</pre>
                         </div>
                     </div>
 
@@ -519,7 +646,7 @@ $searchfit_users = get_users(
                         </h4>
                         <div class="searchfit-code-block searchfit-code-block-dark">
 <pre>curl "<?php echo esc_url( $searchfit_webhook_url ); ?>/123" \
-  -H "X-SearchFIT-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>"</pre>
+  -H "X-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>"</pre>
                         </div>
                     </div>
 
@@ -530,12 +657,15 @@ $searchfit_users = get_users(
                         <div class="searchfit-code-block searchfit-code-block-dark">
 <pre>curl -X POST "<?php echo esc_url( $searchfit_webhook_url ); ?>" \
   -H "Content-Type: application/json" \
-  -H "X-SearchFIT-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>" \
+  -H "X-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>" \
   -d '{
     "title": "10 Tips for Better SEO",
+    "slug": "10-tips-for-better-seo",
     "content": "&lt;p&gt;Your article content...&lt;/p&gt;",
     "status": "draft",
     "excerpt": "Learn the top SEO strategies",
+    "meta_description": "Practical, evergreen SEO tips for 2026.",
+    "keywords": "seo tips",
     "categories": ["Marketing", "SEO"],
     "tags": ["seo", "marketing", "tips"],
     "featured_image_url": "https://example.com/seo-tips-image.jpg"
@@ -545,12 +675,29 @@ $searchfit_users = get_users(
 
                     <div style="margin-bottom: 24px;">
                         <h4 style="font-size: 13px; font-weight: 600; color: #1d2327; margin: 0 0 8px 0;">
-                            <?php esc_html_e( 'Update Article (PUT)', 'searchfit' ); ?>
+                            <?php esc_html_e( 'Upsert by Slug (POST)', 'searchfit' ); ?>
+                        </h4>
+                        <p style="font-size: 12px; color: #646970; margin: 0 0 8px 0;"><?php esc_html_e( 'Resending the same slug updates the existing post in place — safe to retry. Existing status and author are preserved unless explicitly overridden.', 'searchfit' ); ?></p>
+                        <div class="searchfit-code-block searchfit-code-block-dark">
+<pre>curl -X POST "<?php echo esc_url( $searchfit_webhook_url ); ?>" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>" \
+  -d '{
+    "title": "10 Tips for Better SEO (revised)",
+    "slug": "10-tips-for-better-seo",
+    "content": "&lt;p&gt;Updated content...&lt;/p&gt;"
+  }'</pre>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 24px;">
+                        <h4 style="font-size: 13px; font-weight: 600; color: #1d2327; margin: 0 0 8px 0;">
+                            <?php esc_html_e( 'Update Article by ID (POST)', 'searchfit' ); ?>
                         </h4>
                         <div class="searchfit-code-block searchfit-code-block-dark">
-<pre>curl -X PUT "<?php echo esc_url( $searchfit_webhook_url ); ?>/123" \
+<pre>curl -X POST "<?php echo esc_url( $searchfit_webhook_url ); ?>/123" \
   -H "Content-Type: application/json" \
-  -H "X-SearchFIT-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>" \
+  -H "X-API-Key: <?php echo esc_html( $searchfit_webhook_api_key ); ?>" \
   -d '{
     "title": "Updated Article Title",
     "status": "publish"

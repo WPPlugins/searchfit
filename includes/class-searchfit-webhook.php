@@ -51,10 +51,18 @@ class SearchFIT_Webhook {
      */
     private function __construct() {
         add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+        add_action( 'wp_head', array( $this, 'emit_jsonld_in_head' ), 20 );
     }
 
     /**
      * Register REST API routes.
+     *
+     * All routes use permission_callback => __return_true so authentication
+     * happens inside the handler instead of via WP's REST permission layer.
+     * Returning WP_Error from permission_callback triggers rest_authentication_errors,
+     * which security plugins (Wordfence, Sucuri) treat as failed login attempts and
+     * may use to lock out the calling IP. Validating inside the handler returns a
+     * normal JSON response that doesn't trip those signals.
      */
     public function register_routes() {
         // Create article.
@@ -64,7 +72,7 @@ class SearchFIT_Webhook {
             array(
                 'methods'             => 'POST',
                 'callback'            => array( $this, 'handle_article_submission' ),
-                'permission_callback' => array( $this, 'verify_api_key' ),
+                'permission_callback' => '__return_true',
                 'args'                => $this->get_article_args(),
             )
         );
@@ -76,7 +84,7 @@ class SearchFIT_Webhook {
             array(
                 'methods'             => 'GET',
                 'callback'            => array( $this, 'handle_article_list' ),
-                'permission_callback' => array( $this, 'verify_api_key' ),
+                'permission_callback' => '__return_true',
                 'args'                => $this->get_article_list_args(),
             )
         );
@@ -88,18 +96,20 @@ class SearchFIT_Webhook {
             array(
                 'methods'             => 'GET',
                 'callback'            => array( $this, 'handle_article_get' ),
-                'permission_callback' => array( $this, 'verify_api_key' ),
+                'permission_callback' => '__return_true',
             )
         );
 
-        // Update article.
+        // Update article. POST instead of PUT/PATCH because many WAFs and shared
+        // hosts (Cloudflare managed rules, ModSecurity CRS, WP Engine, Kinsta)
+        // block non-GET/POST/HEAD methods to PHP outright.
         register_rest_route(
             self::API_NAMESPACE,
             '/articles/(?P<post_id>\d+)',
             array(
-                'methods'             => array( 'PUT', 'PATCH' ),
+                'methods'             => 'POST',
                 'callback'            => array( $this, 'handle_article_update' ),
-                'permission_callback' => array( $this, 'verify_api_key' ),
+                'permission_callback' => '__return_true',
                 'args'                => $this->get_article_update_args(),
             )
         );
@@ -111,19 +121,20 @@ class SearchFIT_Webhook {
             array(
                 'methods'             => 'POST',
                 'callback'            => array( $this, 'handle_media_upload' ),
-                'permission_callback' => array( $this, 'verify_api_key' ),
+                'permission_callback' => '__return_true',
                 'args'                => $this->get_media_args(),
             )
         );
 
-        // Health check.
+        // Health check. Public so external uptime monitors don't repeatedly hit
+        // 401 (which WAFs treat as probing).
         register_rest_route(
             self::API_NAMESPACE,
             '/health',
             array(
                 'methods'             => 'GET',
                 'callback'            => array( $this, 'health_check' ),
-                'permission_callback' => array( $this, 'verify_api_key' ),
+                'permission_callback' => '__return_true',
             )
         );
     }
@@ -141,11 +152,21 @@ class SearchFIT_Webhook {
                 'sanitize_callback' => 'sanitize_text_field',
                 'description'       => __( 'The article title.', 'searchfit' ),
             ),
-            'content'            => array(
-                'required'          => true,
+            'slug'               => array(
+                'required'          => false,
                 'type'              => 'string',
-                'sanitize_callback' => 'wp_kses_post',
-                'description'       => __( 'The article content (HTML allowed).', 'searchfit' ),
+                'sanitize_callback' => 'sanitize_title',
+                'description'       => __( 'Optional slug. If a post with this slug already exists, it is updated instead of duplicated (idempotent re-publish).', 'searchfit' ),
+            ),
+            'content'            => array(
+                'required'    => true,
+                'type'        => 'string',
+                // No sanitize_callback: the handler runs JSON-LD extraction on
+                // the raw payload first (wp_kses_post would strip <script> tags
+                // before we get a chance to validate and store them), then
+                // KSES + iframe enforcement, then HTML normalization. See
+                // handle_article_submission().
+                'description' => __( 'The article content (HTML allowed; iframes restricted to embed allowlist when embeds are enabled).', 'searchfit' ),
             ),
             'status'             => array(
                 'required'          => false,
@@ -160,6 +181,24 @@ class SearchFIT_Webhook {
                 'type'              => 'string',
                 'sanitize_callback' => 'sanitize_textarea_field',
                 'description'       => __( 'The article excerpt.', 'searchfit' ),
+            ),
+            'meta_description'   => array(
+                'required'          => false,
+                'type'              => 'string',
+                'sanitize_callback' => 'sanitize_textarea_field',
+                'description'       => __( 'SEO meta description (synced to Yoast / Rank Math / SEOPress / AIOSEO).', 'searchfit' ),
+            ),
+            'keywords'           => array(
+                'required'          => false,
+                'type'              => 'string',
+                'sanitize_callback' => 'sanitize_text_field',
+                'description'       => __( 'SEO focus keyword (synced to installed SEO plugins).', 'searchfit' ),
+            ),
+            'language'           => array(
+                'required'          => false,
+                'type'              => 'string',
+                'sanitize_callback' => 'sanitize_text_field',
+                'description'       => __( 'Language code (e.g. en, fr, de). Applied via Polylang/WPML when installed.', 'searchfit' ),
             ),
             'author_id'          => array(
                 'required'          => false,
@@ -198,7 +237,7 @@ class SearchFIT_Webhook {
             'meta'               => array(
                 'required'    => false,
                 'type'        => 'object',
-                'description' => __( 'Custom meta fields.', 'searchfit' ),
+                'description' => __( 'Custom meta fields. Underscore-prefixed keys hit a denylist of WP-internal fields and are rejected.', 'searchfit' ),
             ),
         );
     }
@@ -285,11 +324,17 @@ class SearchFIT_Webhook {
                 'sanitize_callback' => 'sanitize_text_field',
                 'description'       => __( 'The article title.', 'searchfit' ),
             ),
-            'content'            => array(
+            'slug'               => array(
                 'required'          => false,
                 'type'              => 'string',
-                'sanitize_callback' => 'wp_kses_post',
-                'description'       => __( 'The article content (HTML allowed).', 'searchfit' ),
+                'sanitize_callback' => 'sanitize_title',
+                'description'       => __( 'Optional new slug for the post.', 'searchfit' ),
+            ),
+            'content'            => array(
+                'required'    => false,
+                'type'        => 'string',
+                // No sanitize_callback — see handle_article_update().
+                'description' => __( 'The article content (HTML allowed; iframes restricted to embed allowlist when embeds are enabled).', 'searchfit' ),
             ),
             'status'             => array(
                 'required'          => false,
@@ -303,6 +348,24 @@ class SearchFIT_Webhook {
                 'type'              => 'string',
                 'sanitize_callback' => 'sanitize_textarea_field',
                 'description'       => __( 'The article excerpt.', 'searchfit' ),
+            ),
+            'meta_description'   => array(
+                'required'          => false,
+                'type'              => 'string',
+                'sanitize_callback' => 'sanitize_textarea_field',
+                'description'       => __( 'SEO meta description (synced to Yoast / Rank Math / SEOPress / AIOSEO).', 'searchfit' ),
+            ),
+            'keywords'           => array(
+                'required'          => false,
+                'type'              => 'string',
+                'sanitize_callback' => 'sanitize_text_field',
+                'description'       => __( 'SEO focus keyword (synced to installed SEO plugins).', 'searchfit' ),
+            ),
+            'language'           => array(
+                'required'          => false,
+                'type'              => 'string',
+                'sanitize_callback' => 'sanitize_text_field',
+                'description'       => __( 'Language code (e.g. en, fr, de). Applied via Polylang/WPML when installed.', 'searchfit' ),
             ),
             'author_id'          => array(
                 'required'          => false,
@@ -341,7 +404,7 @@ class SearchFIT_Webhook {
             'meta'               => array(
                 'required'    => false,
                 'type'        => 'object',
-                'description' => __( 'Custom meta fields.', 'searchfit' ),
+                'description' => __( 'Custom meta fields. Underscore-prefixed keys hit a denylist of WP-internal fields and are rejected.', 'searchfit' ),
             ),
         );
     }
@@ -393,49 +456,80 @@ class SearchFIT_Webhook {
     }
 
     /**
-     * Verify API key from request header.
+     * Extract the API key from the request.
+     *
+     * Checks (in order): X-API-Key, X-SearchFIT-API-Key, Authorization: Bearer.
+     * X-API-Key is the de-facto standard and is least likely to be stripped by
+     * upstream proxies/CDNs.
      *
      * @param WP_REST_Request $request The request object.
-     * @return bool|WP_Error
+     * @return string
      */
-    public function verify_api_key( $request ) {
-        $api_key = $request->get_header( 'X-SearchFIT-API-Key' );
+    private function extract_api_key( $request ) {
+        $api_key = $request->get_header( 'X-API-Key' );
 
-        // Also check Authorization header with Bearer token.
         if ( empty( $api_key ) ) {
-            $auth_header = $request->get_header( 'Authorization' );
-            if ( $auth_header && 0 === strpos( $auth_header, 'Bearer ' ) ) {
-                $api_key = substr( $auth_header, 7 );
-            }
+            $api_key = $request->get_header( 'X-SearchFIT-API-Key' );
         }
 
         if ( empty( $api_key ) ) {
-            return new WP_Error(
-                'missing_api_key',
-                __( 'API key is required. Include it in the X-SearchFIT-API-Key header.', 'searchfit' ),
-                array( 'status' => 401 )
+            $auth_header = $request->get_header( 'Authorization' );
+            if ( $auth_header && 0 === stripos( $auth_header, 'Bearer ' ) ) {
+                $api_key = trim( substr( $auth_header, 7 ) );
+            }
+        }
+
+        return is_string( $api_key ) ? trim( $api_key ) : '';
+    }
+
+    /**
+     * Validate the API key from the request.
+     *
+     * Returns null on success, or a WP_REST_Response with a JSON error body
+     * on failure. Handlers should call this first and short-circuit on a
+     * non-null return value. We return WP_REST_Response (not WP_Error) so the
+     * response goes out as a regular JSON body instead of triggering WP's
+     * rest_authentication_errors filter.
+     *
+     * @param WP_REST_Request $request The request object.
+     * @return WP_REST_Response|null
+     */
+    private function check_api_key( $request ) {
+        $api_key = $this->extract_api_key( $request );
+
+        if ( '' === $api_key ) {
+            return new WP_REST_Response(
+                array(
+                    'success' => false,
+                    'error'   => 'missing_api_key',
+                ),
+                401
             );
         }
 
         $stored_api_key = get_option( 'searchfit_webhook_api_key', '' );
 
         if ( empty( $stored_api_key ) ) {
-            return new WP_Error(
-                'api_key_not_configured',
-                __( 'API key has not been configured on this site.', 'searchfit' ),
-                array( 'status' => 500 )
+            return new WP_REST_Response(
+                array(
+                    'success' => false,
+                    'error'   => 'api_key_not_configured',
+                ),
+                500
             );
         }
 
         if ( ! hash_equals( $stored_api_key, $api_key ) ) {
-            return new WP_Error(
-                'invalid_api_key',
-                __( 'Invalid API key.', 'searchfit' ),
-                array( 'status' => 401 )
+            return new WP_REST_Response(
+                array(
+                    'success' => false,
+                    'error'   => 'invalid_api_key',
+                ),
+                401
             );
         }
 
-        return true;
+        return null;
     }
 
     /**
@@ -445,6 +539,11 @@ class SearchFIT_Webhook {
      * @return WP_REST_Response
      */
     public function handle_article_list( $request ) {
+        $auth_error = $this->check_api_key( $request );
+        if ( null !== $auth_error ) {
+            return $auth_error;
+        }
+
         $per_page = $request->get_param( 'per_page' );
         $page     = $request->get_param( 'page' );
         $status   = $request->get_param( 'status' );
@@ -502,6 +601,11 @@ class SearchFIT_Webhook {
      * @return WP_REST_Response|WP_Error
      */
     public function handle_article_get( $request ) {
+        $auth_error = $this->check_api_key( $request );
+        if ( null !== $auth_error ) {
+            return $auth_error;
+        }
+
         $post_id = $request->get_param( 'post_id' );
 
         // Check if post exists.
@@ -594,17 +698,49 @@ class SearchFIT_Webhook {
      * @return WP_REST_Response|WP_Error
      */
     public function handle_article_submission( $request ) {
-        $title   = $request->get_param( 'title' );
-        $content = $request->get_param( 'content' );
-        $status  = $request->get_param( 'status' ) ? $request->get_param( 'status' ) : 'draft';
-        $excerpt = $request->get_param( 'excerpt' );
+        $auth_error = $this->check_api_key( $request );
+        if ( null !== $auth_error ) {
+            return $auth_error;
+        }
 
-        // Get author ID.
+        $title            = $request->get_param( 'title' );
+        $slug             = $request->get_param( 'slug' );
+        $content          = $request->get_param( 'content' );
+        $excerpt          = $request->get_param( 'excerpt' );
+        $meta_description = $request->get_param( 'meta_description' );
+        $keywords         = $request->get_param( 'keywords' );
+        $language         = $request->get_param( 'language' );
+
+        // Slug-based upsert: if a post with this slug already exists, update it.
+        $existing_post_id = ! empty( $slug ) ? $this->find_post_id_by_slug( $slug ) : 0;
+        $is_upsert        = ( $existing_post_id > 0 );
+
+        // Status: explicit > (upsert: existing post status) > settings default > 'draft'.
+        // Without this branch, an upsert with no explicit status would silently
+        // demote a published post back to draft.
+        $status = $request->get_param( 'status' );
+        if ( empty( $status ) ) {
+            if ( $is_upsert ) {
+                $status = get_post_status( $existing_post_id );
+            }
+            if ( empty( $status ) ) {
+                $status = get_option( 'searchfit_default_post_status', 'draft' );
+            }
+            if ( ! in_array( $status, array( 'draft', 'publish', 'pending' ), true ) ) {
+                $status = 'draft';
+            }
+        }
+
+        // Author: explicit > (upsert: existing post author) > settings default > first admin.
         $author_id = $request->get_param( 'author_id' );
         if ( empty( $author_id ) ) {
-            $author_id = $this->get_default_author_id();
+            if ( $is_upsert ) {
+                $author_id = (int) get_post_field( 'post_author', $existing_post_id );
+            }
+            if ( empty( $author_id ) ) {
+                $author_id = $this->get_default_author_id();
+            }
         } else {
-            // Validate the author exists.
             $author = get_user_by( 'id', $author_id );
             if ( ! $author ) {
                 return new WP_Error(
@@ -615,16 +751,26 @@ class SearchFIT_Webhook {
             }
         }
 
-        // Track uploaded images for response.
-        $uploaded_images = array();
+        // Pre-process content. Order matters:
+        //   1. JSON-LD extraction runs on raw input — wp_kses_post would
+        //      strip <script> tags before we'd had a chance to validate them.
+        //      The extracted scripts are JSON-decoded, re-encoded via
+        //      wp_json_encode, and stored as post meta for wp_head injection.
+        //   2. KSES + iframe allowlist (sanitize_post_content) sanitizes
+        //      everything else — runs ONCE here, deliberately replacing the
+        //      sanitize_callback on the args definition.
+        //   3. HTML normalization (balanceTags, fix <p><div>, drop stray </a>).
+        //   4. Optional duplicate-hero stripping when a featured image is set.
+        $content = is_string( $content ) ? $content : '';
+        $jsonld_scripts = $this->extract_jsonld_scripts( $content );
+        $content        = self::sanitize_post_content( $content );
+        $content        = $this->normalize_html( $content );
+        $content        = $this->maybe_strip_duplicate_hero( $content, $request );
 
-        // Process content images first (replace placeholders).
-        $images = $request->get_param( 'images' );
-        if ( ! empty( $images ) && is_array( $images ) ) {
-            $content = $this->process_content_images( $content, $images, 0, $uploaded_images );
-        }
-
-        // Prepare post data.
+        // Build post data. Insert/update with placeholders still in content;
+        // we render the image HTML in a single pass below now that we have the
+        // post_id (avoids the double-upload that the previous two-pass flow
+        // performed).
         $post_data = array(
             'post_title'   => $title,
             'post_content' => $content,
@@ -632,99 +778,139 @@ class SearchFIT_Webhook {
             'post_type'    => 'post',
             'post_author'  => $author_id,
         );
-
         if ( ! empty( $excerpt ) ) {
             $post_data['post_excerpt'] = $excerpt;
         }
+        if ( ! empty( $slug ) ) {
+            $post_data['post_name'] = $slug;
+        }
 
-        // Insert the post.
-        $post_id = wp_insert_post( $post_data, true );
-
+        if ( $is_upsert ) {
+            $post_data['ID'] = $existing_post_id;
+            $post_id         = wp_update_post( $post_data, true );
+        } else {
+            $post_id = wp_insert_post( $post_data, true );
+        }
         if ( is_wp_error( $post_id ) ) {
             return new WP_Error(
-                'post_creation_failed',
+                $is_upsert ? 'post_update_failed' : 'post_creation_failed',
                 $post_id->get_error_message(),
                 array( 'status' => 500 )
             );
         }
+        $post_id = (int) $post_id;
 
-        // Re-process content images now that we have post_id (to attach them).
+        // Single-pass image processing now that we have a post_id.
+        $uploaded_images = array();
+        $images          = $request->get_param( 'images' );
         if ( ! empty( $images ) && is_array( $images ) ) {
-            $uploaded_images = array();
-            $updated_content = $this->process_content_images(
-                $request->get_param( 'content' ),
-                $images,
-                $post_id,
-                $uploaded_images
-            );
+            $rendered = $this->process_content_images( $content, $images, $post_id, $uploaded_images );
             wp_update_post(
                 array(
                     'ID'           => $post_id,
-                    'post_content' => $updated_content,
+                    'post_content' => $rendered,
                 )
             );
         }
 
-        // Handle categories.
+        // Categories: explicit > settings default (only on create).
         $categories = $request->get_param( 'categories' );
         if ( ! empty( $categories ) && is_array( $categories ) ) {
             $category_ids = $this->process_categories( $categories );
             if ( ! empty( $category_ids ) ) {
                 wp_set_post_categories( $post_id, $category_ids );
             }
-        }
-
-        // Handle tags.
-        $tags = $request->get_param( 'tags' );
-        if ( ! empty( $tags ) && is_array( $tags ) ) {
-            wp_set_post_tags( $post_id, $tags );
-        }
-
-        // Handle featured image.
-        $featured_image_result = $this->handle_featured_image( $post_id, $request );
-
-        // Handle custom meta.
-        $meta = $request->get_param( 'meta' );
-        if ( ! empty( $meta ) && is_array( $meta ) ) {
-            foreach ( $meta as $key => $value ) {
-                // Support both prefixed and unprefixed meta keys.
-                $meta_key = 0 === strpos( $key, '_' ) ? $key : 'searchfit_' . sanitize_key( $key );
-                update_post_meta( $post_id, $meta_key, $value );
+        } elseif ( ! $is_upsert ) {
+            $default_category = (int) get_option( 'searchfit_default_category', 0 );
+            if ( $default_category > 0 && term_exists( $default_category, 'category' ) ) {
+                wp_set_post_categories( $post_id, array( $default_category ) );
             }
         }
 
-        // Mark post as created via SearchFIT webhook.
-        update_post_meta( $post_id, '_searchfit_webhook_created', true );
-        update_post_meta( $post_id, '_searchfit_webhook_created_at', current_time( 'mysql' ) );
+        // Tags: explicit > settings default (only on create).
+        $tags = $request->get_param( 'tags' );
+        if ( ! empty( $tags ) && is_array( $tags ) ) {
+            wp_set_post_tags( $post_id, $tags );
+        } elseif ( ! $is_upsert ) {
+            $default_tags = get_option( 'searchfit_default_tags', array() );
+            if ( ! empty( $default_tags ) && is_array( $default_tags ) ) {
+                $valid = array();
+                foreach ( $default_tags as $tag_id ) {
+                    $tag_id = (int) $tag_id;
+                    if ( $tag_id > 0 && term_exists( $tag_id, 'post_tag' ) ) {
+                        $valid[] = $tag_id;
+                    }
+                }
+                if ( ! empty( $valid ) ) {
+                    wp_set_post_tags( $post_id, $valid );
+                }
+            }
+        }
 
-        // Store image count.
+        // Featured image.
+        $featured_image_result = $this->handle_featured_image( $post_id, $request );
+
+        // Custom meta with denylist.
+        $meta = $request->get_param( 'meta' );
+        if ( ! empty( $meta ) && is_array( $meta ) ) {
+            $this->apply_custom_meta( $post_id, $meta );
+        }
+
+        // SEO meta sync (Yoast / Rank Math / SEOPress / AIOSEO).
+        if ( ! empty( $title ) || ! empty( $meta_description ) || ! empty( $keywords ) ) {
+            $this->update_seo_meta( $post_id, $title, $meta_description, $keywords );
+        }
+
+        // Multilingual language assignment via official APIs.
+        if ( ! empty( $language ) ) {
+            $this->set_post_language( $post_id, $language );
+        }
+
+        // Persist validated JSON-LD for wp_head injection.
+        $this->store_jsonld_for_post( $post_id, $jsonld_scripts );
+
+        // Provenance markers.
+        if ( ! $is_upsert ) {
+            update_post_meta( $post_id, '_searchfit_webhook_created', true );
+            update_post_meta( $post_id, '_searchfit_webhook_created_at', current_time( 'mysql' ) );
+        } else {
+            update_post_meta( $post_id, '_searchfit_webhook_updated_at', current_time( 'mysql' ) );
+            update_post_meta(
+                $post_id,
+                '_searchfit_webhook_update_count',
+                (int) get_post_meta( $post_id, '_searchfit_webhook_update_count', true ) + 1
+            );
+        }
+
         $total_images = count( $uploaded_images ) + ( $featured_image_result ? 1 : 0 );
         update_post_meta( $post_id, '_searchfit_images_count', $total_images );
 
-        // Log the creation.
         $this->log_webhook_activity(
-            'article_created',
+            $is_upsert ? 'article_upserted' : 'article_created',
             array(
                 'post_id'      => $post_id,
                 'title'        => $title,
+                'slug'         => $slug,
                 'status'       => $status,
                 'author_id'    => $author_id,
                 'images_count' => $total_images,
             )
         );
 
-        // Get the created post.
         $post = get_post( $post_id );
 
         return new WP_REST_Response(
             array(
                 'success'    => true,
-                'message'    => __( 'Article created successfully.', 'searchfit' ),
+                'message'    => $is_upsert
+                    ? __( 'Article updated successfully (matched by slug).', 'searchfit' )
+                    : __( 'Article created successfully.', 'searchfit' ),
                 'post_id'    => $post_id,
+                'upserted'   => $is_upsert,
                 'post_url'   => get_permalink( $post_id ),
                 'edit_url'   => get_edit_post_link( $post_id, 'raw' ),
                 'status'     => $post->post_status,
-                'author_id'  => $author_id,
+                'author_id'  => (int) $post->post_author,
                 'created_at' => $post->post_date,
                 'images'     => array(
                     'featured'       => $featured_image_result,
@@ -732,7 +918,7 @@ class SearchFIT_Webhook {
                     'total_count'    => $total_images,
                 ),
             ),
-            201
+            $is_upsert ? 200 : 201
         );
     }
 
@@ -743,7 +929,12 @@ class SearchFIT_Webhook {
      * @return WP_REST_Response|WP_Error
      */
     public function handle_article_update( $request ) {
-        $post_id = $request->get_param( 'post_id' );
+        $auth_error = $this->check_api_key( $request );
+        if ( null !== $auth_error ) {
+            return $auth_error;
+        }
+
+        $post_id = (int) $request->get_param( 'post_id' );
 
         // Check if post exists.
         $existing_post = get_post( $post_id );
@@ -755,53 +946,61 @@ class SearchFIT_Webhook {
             );
         }
 
-        // Track what was changed.
-        $changes = array();
-        $post_data = array( 'ID' => $post_id );
+        $changes         = array();
+        $post_data       = array( 'ID' => $post_id );
+        $uploaded_images = array();
+        $jsonld_scripts  = null; // null = content not updated, so don't touch existing JSON-LD.
 
-        // Update title if provided.
+        // Title.
         $title = $request->get_param( 'title' );
         if ( ! empty( $title ) ) {
             $post_data['post_title'] = $title;
-            $changes[] = 'title';
+            $changes[]               = 'title';
         }
 
-        // Update content if provided.
-        $content = $request->get_param( 'content' );
-        $updated_content = null;
-        if ( ! empty( $content ) ) {
-            // Track uploaded images for response.
-            $uploaded_images = array();
+        // Slug.
+        $slug = $request->get_param( 'slug' );
+        if ( ! empty( $slug ) ) {
+            $post_data['post_name'] = $slug;
+            $changes[]              = 'slug';
+        }
 
-            // Process content images first (replace placeholders).
+        // Content (raw → JSON-LD extract → KSES sanitize → normalize → hero dedup → image rendering).
+        // See handle_article_submission() for the rationale on processing order.
+        $content = $request->get_param( 'content' );
+        if ( ! empty( $content ) ) {
+            $content        = is_string( $content ) ? $content : '';
+            $jsonld_scripts = $this->extract_jsonld_scripts( $content );
+            $content        = self::sanitize_post_content( $content );
+            $content        = $this->normalize_html( $content );
+            $content        = $this->maybe_strip_duplicate_hero( $content, $request );
+
             $images = $request->get_param( 'images' );
             if ( ! empty( $images ) && is_array( $images ) ) {
                 $content = $this->process_content_images( $content, $images, $post_id, $uploaded_images );
             }
 
             $post_data['post_content'] = $content;
-            $updated_content = $content;
-            $changes[] = 'content';
+            $changes[]                 = 'content';
         }
 
-        // Update status if provided.
+        // Status.
         $status = $request->get_param( 'status' );
         if ( ! empty( $status ) ) {
             $post_data['post_status'] = $status;
-            $changes[] = 'status';
+            $changes[]                = 'status';
         }
 
-        // Update excerpt if provided.
+        // Excerpt.
         $excerpt = $request->get_param( 'excerpt' );
         if ( ! empty( $excerpt ) ) {
             $post_data['post_excerpt'] = $excerpt;
-            $changes[] = 'excerpt';
+            $changes[]                 = 'excerpt';
         }
 
-        // Update author if provided.
+        // Author.
         $author_id = $request->get_param( 'author_id' );
         if ( ! empty( $author_id ) ) {
-            // Validate the author exists.
             $author = get_user_by( 'id', $author_id );
             if ( ! $author ) {
                 return new WP_Error(
@@ -811,12 +1010,10 @@ class SearchFIT_Webhook {
                 );
             }
             $post_data['post_author'] = $author_id;
-            $changes[] = 'author';
+            $changes[]                = 'author';
         }
 
-        // Update the post.
         $result = wp_update_post( $post_data, true );
-
         if ( is_wp_error( $result ) ) {
             return new WP_Error(
                 'post_update_failed',
@@ -825,7 +1022,7 @@ class SearchFIT_Webhook {
             );
         }
 
-        // Handle categories if provided.
+        // Categories.
         $categories = $request->get_param( 'categories' );
         if ( ! empty( $categories ) && is_array( $categories ) ) {
             $category_ids = $this->process_categories( $categories );
@@ -835,14 +1032,14 @@ class SearchFIT_Webhook {
             }
         }
 
-        // Handle tags if provided.
+        // Tags.
         $tags = $request->get_param( 'tags' );
         if ( ! empty( $tags ) && is_array( $tags ) ) {
             wp_set_post_tags( $post_id, $tags );
             $changes[] = 'tags';
         }
 
-        // Handle featured image if provided.
+        // Featured image.
         $featured_image_result = null;
         if ( $request->get_param( 'featured_image_url' ) || $request->get_param( 'featured_image' ) ) {
             $featured_image_result = $this->handle_featured_image( $post_id, $request );
@@ -851,22 +1048,46 @@ class SearchFIT_Webhook {
             }
         }
 
-        // Handle custom meta if provided.
+        // Custom meta with denylist.
         $meta = $request->get_param( 'meta' );
         if ( ! empty( $meta ) && is_array( $meta ) ) {
-            foreach ( $meta as $key => $value ) {
-                // Support both prefixed and unprefixed meta keys.
-                $meta_key = 0 === strpos( $key, '_' ) ? $key : 'searchfit_' . sanitize_key( $key );
-                update_post_meta( $post_id, $meta_key, $value );
+            $applied = $this->apply_custom_meta( $post_id, $meta );
+            if ( ! empty( $applied ) ) {
+                $changes[] = 'meta';
             }
-            $changes[] = 'meta';
         }
 
-        // Update modification timestamp.
-        update_post_meta( $post_id, '_searchfit_webhook_updated_at', current_time( 'mysql' ) );
-        update_post_meta( $post_id, '_searchfit_webhook_update_count', (int) get_post_meta( $post_id, '_searchfit_webhook_update_count', true ) + 1 );
+        // SEO meta sync — only if relevant fields are present.
+        $meta_description = $request->get_param( 'meta_description' );
+        $keywords         = $request->get_param( 'keywords' );
+        if ( ! empty( $title ) || ! empty( $meta_description ) || ! empty( $keywords ) ) {
+            // For SEO sync, prefer the new title; fall back to the existing one
+            // so updating only the description still produces a coherent SEO record.
+            $seo_title = ! empty( $title ) ? $title : get_the_title( $post_id );
+            $this->update_seo_meta( $post_id, $seo_title, $meta_description, $keywords );
+            $changes[] = 'seo_meta';
+        }
 
-        // Log the update.
+        // Multilingual language assignment.
+        $language = $request->get_param( 'language' );
+        if ( ! empty( $language ) ) {
+            $this->set_post_language( $post_id, $language );
+            $changes[] = 'language';
+        }
+
+        // Update stored JSON-LD only if content was supplied (otherwise leave alone).
+        if ( null !== $jsonld_scripts ) {
+            $this->store_jsonld_for_post( $post_id, $jsonld_scripts );
+        }
+
+        // Provenance markers.
+        update_post_meta( $post_id, '_searchfit_webhook_updated_at', current_time( 'mysql' ) );
+        update_post_meta(
+            $post_id,
+            '_searchfit_webhook_update_count',
+            (int) get_post_meta( $post_id, '_searchfit_webhook_update_count', true ) + 1
+        );
+
         $this->log_webhook_activity(
             'article_updated',
             array(
@@ -876,7 +1097,6 @@ class SearchFIT_Webhook {
             )
         );
 
-        // Get the updated post.
         $post = get_post( $post_id );
 
         return new WP_REST_Response(
@@ -887,9 +1107,13 @@ class SearchFIT_Webhook {
                 'post_url'   => get_permalink( $post_id ),
                 'edit_url'   => get_edit_post_link( $post_id, 'raw' ),
                 'status'     => $post->post_status,
-                'author_id'  => $post->post_author,
+                'author_id'  => (int) $post->post_author,
                 'updated_at' => $post->post_modified,
                 'changes'    => $changes,
+                'images'     => array(
+                    'featured'       => $featured_image_result,
+                    'content_images' => $uploaded_images,
+                ),
             ),
             200
         );
@@ -902,6 +1126,11 @@ class SearchFIT_Webhook {
      * @return WP_REST_Response|WP_Error
      */
     public function handle_media_upload( $request ) {
+        $auth_error = $this->check_api_key( $request );
+        if ( null !== $auth_error ) {
+            return $auth_error;
+        }
+
         require_once ABSPATH . 'wp-admin/includes/media.php';
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -926,6 +1155,17 @@ class SearchFIT_Webhook {
                     array( 'status' => 400 )
                 );
             }
+        }
+
+        // SSRF guard — refuse private/loopback/link-local hosts before any
+        // outbound HTTP. Without this, a leaked API key could be used to
+        // probe internal services or read cloud metadata endpoints.
+        if ( ! $this->is_safe_remote_url( $file_url ) ) {
+            return new WP_Error(
+                'unsafe_url',
+                __( 'Refusing to fetch URL: host is not publicly resolvable.', 'searchfit' ),
+                array( 'status' => 400 )
+            );
         }
 
         // Download the file.
@@ -1093,6 +1333,11 @@ class SearchFIT_Webhook {
         $url = isset( $image_data['url'] ) ? $image_data['url'] : '';
 
         if ( empty( $url ) ) {
+            return false;
+        }
+
+        // SSRF guard — refuse private/loopback/link-local hosts.
+        if ( ! $this->is_safe_remote_url( $url ) ) {
             return false;
         }
 
@@ -1426,6 +1671,497 @@ class SearchFIT_Webhook {
      */
     public static function get_health_url() {
         return rest_url( self::API_NAMESPACE . '/health' );
+    }
+
+    // -----------------------------------------------------------------------
+    // Helpers added in 1.3.0 — content processing, integrations, hardening.
+    // -----------------------------------------------------------------------
+
+    /**
+     * Find an existing post ID by slug.
+     *
+     * @param string $slug
+     * @return int 0 if no post matches.
+     */
+    private function find_post_id_by_slug( $slug ) {
+        $slug = sanitize_title( $slug );
+        if ( '' === $slug ) {
+            return 0;
+        }
+        $post = get_page_by_path( $slug, OBJECT, 'post' );
+        return $post ? (int) $post->ID : 0;
+    }
+
+    /**
+     * Light HTML normalization for content received via webhook.
+     * Fixes common upstream malformations without weakening KSES.
+     *
+     * @param string $html
+     * @return string
+     */
+    private function normalize_html( $html ) {
+        if ( ! is_string( $html ) || '' === $html ) {
+            return $html;
+        }
+        // Unwrap a block-level <div> mistakenly nested inside <p>.
+        $html = preg_replace( '/<p>\s*(<div[^>]*>.*?<\/div>)\s*<\/p>/is', '$1', $html );
+        // Drop a stray closing </a> immediately before a wrapper close.
+        $html = preg_replace( '/<\/a>(\s*<\/(p|div)>)/i', '$1', $html );
+        // Balance any remaining unclosed/mismatched tags.
+        if ( function_exists( 'balanceTags' ) ) {
+            $html = balanceTags( $html, true );
+        }
+        return $html;
+    }
+
+    /**
+     * Extract JSON-LD <script> blocks from content.
+     *
+     * Each script's payload is parsed as JSON; invalid JSON is dropped (not
+     * stored, not re-emitted). Valid payloads are re-encoded via wp_json_encode
+     * so the stored form can never contain raw HTML — the only thing put back
+     * into the page later is `wp_json_encode($decoded)`. This eliminates the
+     * stored-XSS surface that exists if you re-emit raw <script> bodies.
+     *
+     * @param string $content Mutated: matched <script> blocks are removed.
+     * @return array<int,string> Validated, re-encoded JSON strings.
+     */
+    private function extract_jsonld_scripts( &$content ) {
+        $valid = array();
+        if ( ! is_string( $content ) || '' === $content ) {
+            return $valid;
+        }
+        $pattern = '/<script[^>]*type=["\']application\/ld\+json["\'][^>]*>(.*?)<\/script>/is';
+        if ( ! preg_match_all( $pattern, $content, $matches ) ) {
+            return $valid;
+        }
+        // Aggressive re-encoding flags. PHP's default already escapes "/"
+        // (so `</script>` becomes `<\/script>`), but adding HEX_TAG / HEX_AMP /
+        // HEX_APOS / HEX_QUOT belts-and-braces against any conceivable HTML
+        // context breakout — `<`, `>`, `&`, `'`, `"` all become `\uXXXX`.
+        $encode_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+        foreach ( $matches[1] as $json_text ) {
+            $decoded = json_decode( trim( $json_text ), true );
+            if ( null === $decoded && JSON_ERROR_NONE !== json_last_error() ) {
+                continue;
+            }
+            $reencoded = wp_json_encode( $decoded, $encode_flags );
+            if ( false !== $reencoded ) {
+                $valid[] = $reencoded;
+            }
+        }
+        $content = preg_replace( $pattern, '', $content );
+        return $valid;
+    }
+
+    /**
+     * Remove the first <h1> from content (used to avoid duplicate display
+     * when the title is also rendered separately).
+     */
+    private function remove_first_h1( $content ) {
+        return preg_replace( '/<h1[^>]*>.*?<\/h1>/is', '', $content, 1 );
+    }
+
+    /**
+     * Remove the first <img> from content (used when a featured image is set).
+     */
+    private function remove_first_image( $content ) {
+        return preg_replace( '/<img[^>]*>/i', '', $content, 1 );
+    }
+
+    /**
+     * Assign a post to a language using the multilingual plugin's official API.
+     *
+     * Polylang: pll_set_post_language(). WPML: the documented action
+     * `wpml_set_element_language_details`. We never write directly to WPML's
+     * icl_translations table — that's a private schema.
+     *
+     * @return bool
+     */
+    private function set_post_language( $post_id, $lang ) {
+        if ( ! $post_id || ! is_string( $lang ) || '' === $lang ) {
+            return false;
+        }
+        $lang = sanitize_text_field( $lang );
+
+        if ( function_exists( 'pll_set_post_language' ) ) {
+            pll_set_post_language( $post_id, $lang );
+            return true;
+        }
+
+        if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
+            $post_type = get_post_type( $post_id );
+            if ( ! $post_type ) {
+                return false;
+            }
+            do_action(
+                'wpml_set_element_language_details',
+                array(
+                    'element_id'           => (int) $post_id,
+                    'element_type'         => 'post_' . $post_type,
+                    'trid'                 => false,
+                    'language_code'        => $lang,
+                    'source_language_code' => null,
+                )
+            );
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Sync SEO meta to whichever SEO plugin is installed
+     * (Yoast, Rank Math, SEOPress, AIOSEO).
+     */
+    private function update_seo_meta( $post_id, $title, $description, $keywords ) {
+        if ( ! $post_id ) {
+            return;
+        }
+        $title       = is_string( $title ) ? sanitize_text_field( $title ) : '';
+        $description = is_string( $description ) ? sanitize_textarea_field( $description ) : '';
+        $keywords    = is_string( $keywords ) ? sanitize_text_field( $keywords ) : '';
+
+        if ( '' !== $title ) {
+            update_post_meta( $post_id, '_yoast_wpseo_title', $title );
+            update_post_meta( $post_id, 'rank_math_title', $title );
+            update_post_meta( $post_id, '_seopress_titles_title', $title );
+            update_post_meta( $post_id, '_aioseop_title', $title );
+        }
+        if ( '' !== $description ) {
+            update_post_meta( $post_id, '_yoast_wpseo_metadesc', $description );
+            update_post_meta( $post_id, 'rank_math_description', $description );
+            update_post_meta( $post_id, '_seopress_titles_desc', $description );
+            update_post_meta( $post_id, '_aioseop_description', $description );
+        }
+        if ( '' !== $keywords ) {
+            update_post_meta( $post_id, '_yoast_wpseo_focuskw', $keywords );
+            update_post_meta( $post_id, 'rank_math_focus_keyword', $keywords );
+            update_post_meta( $post_id, '_seopress_analysis_target_kw', $keywords );
+            update_post_meta( $post_id, '_aioseop_keywords', $keywords );
+        }
+    }
+
+    /**
+     * SSRF guard: refuse URLs that resolve to private, loopback, link-local,
+     * or otherwise non-public addresses, and require http(s).
+     *
+     * Without this, callers could point download_url() at internal services
+     * (http://localhost:6379, http://169.254.169.254/, intranet hosts, etc.)
+     * and exfiltrate data via stored attachments.
+     *
+     * @param string $url
+     * @return bool
+     */
+    private function is_safe_remote_url( $url ) {
+        if ( ! is_string( $url ) || '' === $url ) {
+            return false;
+        }
+        $parts = wp_parse_url( $url );
+        if ( ! $parts || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+            return false;
+        }
+        $scheme = strtolower( $parts['scheme'] );
+        if ( ! in_array( $scheme, array( 'http', 'https' ), true ) ) {
+            return false;
+        }
+        // Defer to WordPress's URL allowlist machinery if present.
+        if ( function_exists( 'wp_http_validate_url' ) && false === wp_http_validate_url( $url ) ) {
+            return false;
+        }
+
+        $host = $parts['host'];
+        // If the host is a literal IP, validate it directly.
+        if ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
+            return false !== filter_var(
+                $host,
+                FILTER_VALIDATE_IP,
+                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+            );
+        }
+        // Resolve and check every A and AAAA record. We need both — gethostbynamel
+        // is IPv4-only, so a hostname that has an internal IPv6 address would
+        // bypass an IPv4-only check.
+        $ips = array();
+        if ( function_exists( 'dns_get_record' ) ) {
+            $records = @dns_get_record( $host, DNS_A | DNS_AAAA );
+            if ( is_array( $records ) ) {
+                foreach ( $records as $r ) {
+                    if ( ! empty( $r['ip'] ) ) {
+                        $ips[] = $r['ip'];      // A
+                    }
+                    if ( ! empty( $r['ipv6'] ) ) {
+                        $ips[] = $r['ipv6'];    // AAAA
+                    }
+                }
+            }
+        }
+        if ( empty( $ips ) && function_exists( 'gethostbynamel' ) ) {
+            $resolved = @gethostbynamel( $host );
+            if ( is_array( $resolved ) ) {
+                $ips = $resolved;
+            }
+        }
+        if ( empty( $ips ) ) {
+            // Unable to resolve — fail closed.
+            return false;
+        }
+        foreach ( $ips as $ip ) {
+            // FILTER_FLAG_NO_PRIV_RANGE blocks RFC1918 + IPv6 ULA (fc00::/7).
+            // FILTER_FLAG_NO_RES_RANGE blocks loopback (127.0.0.0/8, ::1),
+            // link-local (169.254.0.0/16, fe80::/10), and other reserved
+            // ranges including 0.0.0.0/8 and IPv4-mapped IPv6.
+            if ( false === filter_var(
+                $ip,
+                FILTER_VALIDATE_IP,
+                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+            ) ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Meta keys that webhook callers must never write directly. Writing these
+     * could lock posts (_edit_lock), forge revisions/audit fields, or hijack
+     * the plugin's own bookkeeping.
+     *
+     * @param string $key
+     * @return bool
+     */
+    private function is_protected_meta_key( $key ) {
+        if ( ! is_string( $key ) || '' === $key ) {
+            return true;
+        }
+        $lower = strtolower( $key );
+
+        // Plugin-internal bookkeeping.
+        if ( 0 === strpos( $lower, '_searchfit_' ) ) {
+            return true;
+        }
+
+        // WordPress core internals (selective denylist of high-risk keys).
+        $blocked = array(
+            '_edit_lock',
+            '_edit_last',
+            '_wp_page_template',
+            '_wp_old_slug',
+            '_wp_old_date',
+            '_wp_attached_file',
+            '_wp_attachment_metadata',
+            '_wp_attachment_image_alt',
+            '_wp_trash_meta_status',
+            '_wp_trash_meta_time',
+            '_wp_desired_post_slug',
+            '_thumbnail_id',
+        );
+        if ( in_array( $lower, $blocked, true ) ) {
+            return true;
+        }
+
+        // Any other underscore-prefixed key is "hidden/protected" by WP convention.
+        // Allow them only if they're explicitly opted in via the
+        // `searchfit_allow_meta_key` filter.
+        if ( 0 === strpos( $lower, '_' ) ) {
+            return ! (bool) apply_filters( 'searchfit_allow_meta_key', false, $key );
+        }
+
+        return false;
+    }
+
+    /**
+     * Apply caller-supplied custom meta with the protected-key denylist.
+     */
+    private function apply_custom_meta( $post_id, $meta ) {
+        if ( ! $post_id || ! is_array( $meta ) || empty( $meta ) ) {
+            return array();
+        }
+        $applied = array();
+        foreach ( $meta as $key => $value ) {
+            if ( ! is_string( $key ) || '' === $key ) {
+                continue;
+            }
+            // Caller-supplied keys are normalized: underscore-prefixed keys are
+            // checked against the denylist; everything else is namespaced.
+            if ( 0 === strpos( $key, '_' ) ) {
+                if ( $this->is_protected_meta_key( $key ) ) {
+                    continue;
+                }
+                $meta_key = $key;
+            } else {
+                $meta_key = 'searchfit_' . sanitize_key( $key );
+            }
+            update_post_meta( $post_id, $meta_key, $value );
+            $applied[] = $meta_key;
+        }
+        return $applied;
+    }
+
+    /**
+     * Apply per-post hero-deduplication when the strip option is on AND this
+     * call is providing a featured image.
+     */
+    private function maybe_strip_duplicate_hero( $content, $request ) {
+        if ( ! get_option( 'searchfit_strip_duplicate_hero', false ) ) {
+            return $content;
+        }
+        $has_hero = $request->get_param( 'featured_image' ) || $request->get_param( 'featured_image_url' );
+        if ( ! $has_hero ) {
+            return $content;
+        }
+        $content = $this->remove_first_h1( $content );
+        $content = $this->remove_first_image( $content );
+        return $content;
+    }
+
+    /**
+     * Persist validated JSON-LD payloads as post meta for later <head> injection.
+     */
+    private function store_jsonld_for_post( $post_id, array $scripts ) {
+        if ( ! $post_id ) {
+            return;
+        }
+        if ( empty( $scripts ) ) {
+            delete_post_meta( $post_id, '_searchfit_jsonld' );
+            return;
+        }
+        update_post_meta( $post_id, '_searchfit_jsonld', $scripts );
+    }
+
+    /**
+     * Output stored, validated JSON-LD in <head> on singular post views.
+     *
+     * The stored values came from json_decode + wp_json_encode; PHP's
+     * json_encode escapes "/" as "\/" by default, so a payload of
+     * `</script>` cannot break out of the surrounding tag.
+     */
+    public function emit_jsonld_in_head() {
+        if ( ! is_singular( 'post' ) ) {
+            return;
+        }
+        $post_id = get_the_ID();
+        if ( ! $post_id ) {
+            return;
+        }
+        $scripts = get_post_meta( $post_id, '_searchfit_jsonld', true );
+        if ( empty( $scripts ) || ! is_array( $scripts ) ) {
+            return;
+        }
+        echo "\n<!-- SearchFIT JSON-LD -->\n";
+        foreach ( $scripts as $json ) {
+            if ( ! is_string( $json ) || '' === $json ) {
+                continue;
+            }
+            // $json is already a JSON-encoded string — it cannot contain
+            // unescaped HTML thanks to PHP's default json_encode escaping.
+            echo "<script type=\"application/ld+json\">" . $json . "</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        }
+        echo "<!-- /SearchFIT JSON-LD -->\n";
+    }
+
+    /**
+     * Hosts whose iframes we will trust on webhook-supplied content.
+     * Strict allowlist — anything else is stripped.
+     *
+     * @return array<int,string>
+     */
+    private static function embed_iframe_host_allowlist() {
+        $hosts = array(
+            'www.youtube.com', 'youtube.com', 'youtu.be', 'www.youtube-nocookie.com', 'youtube-nocookie.com',
+            'player.vimeo.com', 'vimeo.com',
+            'w.soundcloud.com', 'soundcloud.com',
+            'open.spotify.com',
+            'embed.podcasts.apple.com',
+            'www.dailymotion.com', 'dailymotion.com',
+            'www.loom.com', 'loom.com',
+            'www.tiktok.com',
+        );
+        return apply_filters( 'searchfit_embed_iframe_hosts', $hosts );
+    }
+
+    /**
+     * Strip <iframe> tags whose src host isn't on the allowlist, and force
+     * https on those that pass. Runs after KSES so it sees only KSES-allowed
+     * attributes.
+     */
+    public static function enforce_iframe_host_allowlist( $content ) {
+        if ( ! is_string( $content ) || false === stripos( $content, '<iframe' ) ) {
+            return $content;
+        }
+        $allowed = self::embed_iframe_host_allowlist();
+        return preg_replace_callback(
+            '/<iframe\b[^>]*>(?:.*?<\/iframe>)?/is',
+            function ( $m ) use ( $allowed ) {
+                $tag = $m[0];
+                if ( ! preg_match( '/\bsrc\s*=\s*["\']([^"\']+)["\']/i', $tag, $src_match ) ) {
+                    return '';
+                }
+                $url  = $src_match[1];
+                $host = wp_parse_url( $url, PHP_URL_HOST );
+                if ( ! $host || ! in_array( strtolower( $host ), $allowed, true ) ) {
+                    return '';
+                }
+                $url = preg_replace( '#^http://#i', 'https://', $url );
+                return preg_replace(
+                    '/\bsrc\s*=\s*["\'][^"\']+["\']/i',
+                    'src="' . esc_url( $url ) . '"',
+                    $tag,
+                    1
+                );
+            },
+            $content
+        );
+    }
+
+    /**
+     * Allow a tightly-scoped iframe element through KSES while we sanitize
+     * webhook content. Only the attributes needed for common embeds are
+     * permitted; src is further restricted by enforce_iframe_host_allowlist().
+     */
+    public static function allow_iframe_in_post_kses( $tags, $context ) {
+        if ( 'post' !== $context ) {
+            return $tags;
+        }
+        $tags['iframe'] = array(
+            'src'             => true,
+            'width'           => true,
+            'height'          => true,
+            'frameborder'     => true,
+            'allow'           => true,
+            'allowfullscreen' => true,
+            'title'           => true,
+            'loading'         => true,
+            'referrerpolicy'  => true,
+            'sandbox'         => true,
+            'class'           => true,
+            'style'           => true,
+        );
+        return $tags;
+    }
+
+    /**
+     * Custom sanitize_callback for the `content` arg.
+     *
+     * Runs wp_kses_post with the iframe filter active, then enforces the
+     * iframe host allowlist. Embeds are gated by the
+     * `searchfit_allow_embeds` option (default off — opt-in).
+     */
+    public static function sanitize_post_content( $content ) {
+        if ( ! is_string( $content ) ) {
+            return '';
+        }
+        $allow_embeds = (bool) get_option( 'searchfit_allow_embeds', false );
+
+        if ( $allow_embeds ) {
+            add_filter( 'wp_kses_allowed_html', array( __CLASS__, 'allow_iframe_in_post_kses' ), 10, 2 );
+        }
+        $sanitized = wp_kses_post( $content );
+        if ( $allow_embeds ) {
+            remove_filter( 'wp_kses_allowed_html', array( __CLASS__, 'allow_iframe_in_post_kses' ), 10 );
+            $sanitized = self::enforce_iframe_host_allowlist( $sanitized );
+        }
+        return $sanitized;
     }
 }
 

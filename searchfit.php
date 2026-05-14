@@ -3,7 +3,7 @@
  * Plugin Name:       SearchFIT
  * Plugin URI:        https://searchfit.ai/extensions/wordpress
  * Description:       Automate your WordPress content with AI. Receive articles via secure webhook API to create posts with images, categories, and tags. Perfect for ChatGPT, Claude, and AI content workflows.
- * Version:           1.1.0
+ * Version:           1.3.0
  * Author:            SearchFIT
  * Author URI:        https://searchfit.ai
  * License:           GPL v2 or later
@@ -37,7 +37,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define plugin constants.
-define( 'SEARCHFIT_VERSION', '1.1.0' );
+define( 'SEARCHFIT_VERSION', '1.3.0' );
 define( 'SEARCHFIT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SEARCHFIT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SEARCHFIT_PLUGIN_FILE', __FILE__ );
@@ -100,7 +100,86 @@ class SearchFIT {
             add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
             add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_scripts' ) );
             add_action( 'wp_ajax_searchfit_regenerate_api_key', array( $this, 'ajax_regenerate_api_key' ) );
+            add_action( 'admin_init', array( $this, 'register_settings' ) );
+            add_action( 'admin_head', array( $this, 'print_admin_menu_icon_css' ) );
         }
+    }
+
+    /**
+     * Register plugin settings via the WordPress Settings API.
+     *
+     * Each option has a strict sanitize_callback so values written to the DB
+     * are validated against the expected shape; combined with settings_fields()
+     * (which emits the nonce on the form) this gives us CSRF protection without
+     * a separate AJAX surface.
+     */
+    public function register_settings() {
+        register_setting(
+            'searchfit_settings',
+            'searchfit_default_post_status',
+            array(
+                'type'              => 'string',
+                'default'           => 'draft',
+                'sanitize_callback' => function ( $val ) {
+                    $val = sanitize_key( $val );
+                    return in_array( $val, array( 'draft', 'publish', 'pending' ), true ) ? $val : 'draft';
+                },
+            )
+        );
+        register_setting(
+            'searchfit_settings',
+            'searchfit_default_category',
+            array(
+                'type'              => 'integer',
+                'default'           => 0,
+                'sanitize_callback' => 'absint',
+            )
+        );
+        register_setting(
+            'searchfit_settings',
+            'searchfit_default_tags',
+            array(
+                'type'              => 'array',
+                'default'           => array(),
+                'sanitize_callback' => function ( $val ) {
+                    if ( ! is_array( $val ) ) {
+                        return array();
+                    }
+                    return array_values( array_filter( array_map( 'absint', $val ) ) );
+                },
+            )
+        );
+        register_setting(
+            'searchfit_settings',
+            'searchfit_default_author',
+            array(
+                'type'              => 'integer',
+                'default'           => 0,
+                'sanitize_callback' => 'absint',
+            )
+        );
+        register_setting(
+            'searchfit_settings',
+            'searchfit_allow_embeds',
+            array(
+                'type'              => 'boolean',
+                'default'           => false,
+                'sanitize_callback' => function ( $val ) {
+                    return (bool) $val;
+                },
+            )
+        );
+        register_setting(
+            'searchfit_settings',
+            'searchfit_strip_duplicate_hero',
+            array(
+                'type'              => 'boolean',
+                'default'           => false,
+                'sanitize_callback' => function ( $val ) {
+                    return (bool) $val;
+                },
+            )
+        );
     }
 
     /**
@@ -145,12 +224,26 @@ class SearchFIT {
     }
 
     /**
-     * Get menu icon as data URI.
+     * Get the admin menu icon.
+     *
+     * We deliberately use the PNG (not an SVG data URI). WordPress applies
+     * a CSS color filter to data-URI SVG menu icons to make them match the
+     * admin colour scheme — that would wipe out the logo's black/white
+     * design. The PNG is left untouched. Sizing to 20x20 is enforced by
+     * print_admin_menu_icon_css() via admin_head.
      *
      * @return string
      */
     private function get_menu_icon() {
         return plugins_url( 'assets/images/logo.png', __FILE__ );
+    }
+
+    /**
+     * Clamp the admin menu icon to 20x20. Required because WordPress doesn't
+     * auto-scale raster menu icons.
+     */
+    public function print_admin_menu_icon_css() {
+        echo '<style>#toplevel_page_searchfit .wp-menu-image img{width:20px;height:20px;max-width:20px;max-height:20px;padding:7px 0 0 0;object-fit:contain;}</style>';
     }
 
     /**
