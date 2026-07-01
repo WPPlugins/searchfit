@@ -31,6 +31,26 @@ $wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_searchfit_webhook_updated
 $wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_searchfit_webhook_update_count' ) );
 $wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_searchfit_images_count' ) );
 $wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_searchfit_jsonld' ) );
+$wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_searchfit_imported' ) );
+$wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_searchfit_imported_at' ) );
+$wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_searchfit_import_updated_at' ) );
+
+// Remove any leftover CSV import working files.
+$searchfit_uploads = wp_upload_dir();
+if ( empty( $searchfit_uploads['error'] ) ) {
+    $searchfit_import_dir = trailingslashit( $searchfit_uploads['basedir'] ) . 'searchfit-imports';
+    if ( is_dir( $searchfit_import_dir ) ) {
+        $searchfit_leftovers = glob( trailingslashit( $searchfit_import_dir ) . '*' );
+        if ( is_array( $searchfit_leftovers ) ) {
+            foreach ( $searchfit_leftovers as $searchfit_leftover ) {
+                if ( is_file( $searchfit_leftover ) ) {
+                    wp_delete_file( $searchfit_leftover );
+                }
+            }
+        }
+        @rmdir( $searchfit_import_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+    }
+}
 
 // Clear any cached data.
 wp_cache_flush();

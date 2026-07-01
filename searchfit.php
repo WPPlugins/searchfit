@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       SearchFIT
  * Plugin URI:        https://searchfit.ai/extensions/wordpress
- * Description:       Automate your WordPress content with AI. Receive articles via secure webhook API to create posts with images, categories, and tags. Perfect for ChatGPT, Claude, and AI content workflows.
- * Version:           1.3.0
+ * Description:       Automate your WordPress content with AI. Receive articles via secure webhook API, or bulk-import a SearchFIT content-export CSV — creating posts with images, categories, and tags. Perfect for ChatGPT, Claude, and AI content workflows.
+ * Version:           1.4.0
  * Author:            SearchFIT
  * Author URI:        https://searchfit.ai
  * License:           GPL v2 or later
@@ -37,7 +37,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define plugin constants.
-define( 'SEARCHFIT_VERSION', '1.3.0' );
+define( 'SEARCHFIT_VERSION', '1.4.0' );
 define( 'SEARCHFIT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SEARCHFIT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SEARCHFIT_PLUGIN_FILE', __FILE__ );
@@ -81,6 +81,13 @@ class SearchFIT {
      */
     private function load_includes() {
         require_once SEARCHFIT_PLUGIN_DIR . 'includes/class-searchfit-webhook.php';
+
+        // The bulk CSV importer only needs to exist in the admin context — its
+        // sole surface is the two admin-ajax endpoints it registers.
+        if ( is_admin() ) {
+            require_once SEARCHFIT_PLUGIN_DIR . 'includes/class-searchfit-importer.php';
+            SearchFIT_Importer::get_instance();
+        }
     }
 
     /**
@@ -288,14 +295,26 @@ class SearchFIT {
             'searchfit-admin',
             'searchfitAdmin',
             array(
-                'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-                'nonce'   => wp_create_nonce( 'searchfit_regenerate_api_key' ),
-                'i18n'    => array(
+                'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
+                'nonce'        => wp_create_nonce( 'searchfit_regenerate_api_key' ),
+                'importNonce'  => wp_create_nonce( 'searchfit_import' ),
+                'importBatch'  => 10,
+                'i18n'         => array(
                     'copied'            => __( 'Copied!', 'searchfit' ),
                     'copyFailed'        => __( 'Failed to copy', 'searchfit' ),
                     'regenerateConfirm' => __( 'Are you sure you want to regenerate the API key? The old key will stop working immediately.', 'searchfit' ),
                     'regenerating'      => __( 'Regenerating...', 'searchfit' ),
                     'regenerateError'   => __( 'Failed to regenerate API key. Please try again.', 'searchfit' ),
+                    'importChoose'      => __( 'Choose a SearchFIT CSV export to import.', 'searchfit' ),
+                    'importUploading'   => __( 'Uploading and reading CSV…', 'searchfit' ),
+                    'importWorking'     => __( 'Importing…', 'searchfit' ),
+                    'importConfirm'     => __( 'Import all rows from this CSV now?', 'searchfit' ),
+                    'importDone'        => __( 'Import complete.', 'searchfit' ),
+                    'importError'       => __( 'Import failed. Please try again.', 'searchfit' ),
+                    'importCreated'     => __( 'created', 'searchfit' ),
+                    'importUpdated'     => __( 'updated', 'searchfit' ),
+                    'importSkipped'     => __( 'skipped', 'searchfit' ),
+                    'importFailed'      => __( 'failed', 'searchfit' ),
                 ),
             )
         );

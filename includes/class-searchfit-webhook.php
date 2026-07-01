@@ -1680,10 +1680,13 @@ class SearchFIT_Webhook {
     /**
      * Find an existing post ID by slug.
      *
+     * Public so the CSV importer (SearchFIT_Importer) can share the same
+     * slug-upsert lookup used by the webhook.
+     *
      * @param string $slug
      * @return int 0 if no post matches.
      */
-    private function find_post_id_by_slug( $slug ) {
+    public function find_post_id_by_slug( $slug ) {
         $slug = sanitize_title( $slug );
         if ( '' === $slug ) {
             return 0;
@@ -1696,10 +1699,12 @@ class SearchFIT_Webhook {
      * Light HTML normalization for content received via webhook.
      * Fixes common upstream malformations without weakening KSES.
      *
+     * Public so the CSV importer can reuse the same normalization.
+     *
      * @param string $html
      * @return string
      */
-    private function normalize_html( $html ) {
+    public function normalize_html( $html ) {
         if ( ! is_string( $html ) || '' === $html ) {
             return $html;
         }
@@ -1776,9 +1781,11 @@ class SearchFIT_Webhook {
      * `wpml_set_element_language_details`. We never write directly to WPML's
      * icl_translations table — that's a private schema.
      *
+     * Public so the CSV importer can assign a language from the Locale column.
+     *
      * @return bool
      */
-    private function set_post_language( $post_id, $lang ) {
+    public function set_post_language( $post_id, $lang ) {
         if ( ! $post_id || ! is_string( $lang ) || '' === $lang ) {
             return false;
         }
@@ -1813,8 +1820,11 @@ class SearchFIT_Webhook {
     /**
      * Sync SEO meta to whichever SEO plugin is installed
      * (Yoast, Rank Math, SEOPress, AIOSEO).
+     *
+     * Public so the CSV importer can sync the Meta Description / Target Keyword
+     * columns through the same code path as the webhook.
      */
-    private function update_seo_meta( $post_id, $title, $description, $keywords ) {
+    public function update_seo_meta( $post_id, $title, $description, $keywords ) {
         if ( ! $post_id ) {
             return;
         }

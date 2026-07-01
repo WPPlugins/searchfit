@@ -5,18 +5,21 @@ Tags: seo, ai, content automation, webhook, api
 Requires at least: 5.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Secure REST webhook to publish posts to WordPress from AI tools, automation pipelines, or custom apps.
+Secure REST webhook and bulk CSV importer to publish posts to WordPress from AI tools, automation pipelines, or custom apps.
 
 == Description ==
 
-SearchFIT exposes a REST endpoint that lets you create, update, and list posts using an API key. Designed for AI content workflows (ChatGPT, Claude, Perplexity), no-code automation (Zapier, Make, n8n), and headless setups.
+SearchFIT gives you two ways to get content into WordPress. **Webhook mode** exposes a REST endpoint that lets you create, update, and list posts using an API key — accepting an incoming payload as-is. **Import mode** lets an administrator bulk-import a SearchFIT content-export CSV straight from the admin screen. Designed for AI content workflows (ChatGPT, Claude, Perplexity), no-code automation (Zapier, Make, n8n), and headless setups.
 
 = Features =
 
+* Two ingestion modes: accept an incoming webhook payload as-is, or bulk-import a SearchFIT content-export CSV
+* Bulk CSV import with Markdown-to-HTML conversion, processed in batches with a live progress bar
+* Slug-matched import — re-importing the same CSV updates existing posts instead of duplicating
 * Auto-generated cryptographic API key with one-click regeneration
 * Create, list, read, and update posts via REST
 * Slug-based upsert — re-publishing the same slug updates the existing post instead of duplicating
@@ -44,9 +47,28 @@ SearchFIT exposes a REST endpoint that lets you create, update, and list posts u
 
 1. Install and activate the plugin.
 2. Open **SearchFIT** in the admin menu and copy the API key and webhook URL.
-3. Send a `POST` to `/wp-json/searchfit/v1/articles` with `X-API-Key: <your key>` and a JSON body.
+3. **Webhook mode:** send a `POST` to `/wp-json/searchfit/v1/articles` with `X-API-Key: <your key>` and a JSON body.
+4. **Import mode:** scroll to **Bulk Import from CSV**, drop in a SearchFIT content-export CSV, review the preview table, and click **Start Import**.
 
 == Frequently Asked Questions ==
+
+= What's the difference between the two modes? =
+**Webhook mode** receives content pushed to your site over the REST API in real time — ideal for automated pipelines. **Import mode** is a one-off bulk operation: you upload a SearchFIT content-export CSV from the admin screen and it creates the posts. Both produce ordinary WordPress posts and share the same defaults (category, tags, author).
+
+= What format is the CSV, and how are columns mapped? =
+It's the SearchFIT content export. Expected columns: Title, Slug, Type, Status, Locale, Target Keyword, Meta Description, Word Count, Read Time (min), Article Score, Keyword Difficulty, Search Volume, Scheduled Date, Content. Title → post title, Slug → post slug, Content → post body, Meta Description + Target Keyword → SEO fields (synced to Yoast / Rank Math / SEOPress / AIOSEO), Locale → language (via Polylang/WPML). The remaining analytical columns are stored as `searchfit_*` post meta so nothing is lost. Only Title and Content are strictly required.
+
+= Do I need to choose a content format when importing? =
+No. SearchFIT exports the Content column as Markdown, so the importer converts it to clean post HTML for you automatically — there's nothing to configure.
+
+= What happens on re-import, or if a slug already exists? =
+Rows are matched to existing posts by slug. You choose whether a match **updates** the existing post (safe to re-run) or is **skipped**. Newly created posts also receive the category, tags, and author from your Webhook Defaults (each overridable per-import).
+
+= How are statuses and scheduled dates handled? =
+You can keep the CSV's status or force everything to draft/pending/publish. When keeping the CSV status, a `scheduled` row with a future date becomes a genuine WordPress scheduled post; a past date publishes at that date.
+
+= Is the CSV import safe on large files? =
+Yes. The file is parsed once, then imported in small AJAX batches with a live progress bar, so it won't hit PHP's execution-time limit. You see a preview of the first rows before anything is written.
 
 = How do I get my API key? =
 Open the SearchFIT admin page. The key is generated automatically on activation and displayed there.
@@ -86,10 +108,17 @@ No application-level rate limit. Your host or WAF may enforce one.
 1. Dashboard with API credentials and copy buttons.
 2. In-app API documentation panel.
 3. Endpoint reference.
-4. Request parameter reference.
-5. Webhook defaults settings card.
 
 == Changelog ==
+
+= 1.4.0 =
+* New: Bulk CSV import — a second ingestion mode alongside the webhook. Import a SearchFIT content-export CSV (Title, Slug, Type, Status, Locale, Target Keyword, Meta Description, Content, and more) directly from the admin screen, with a preview of the file before importing.
+* New: SearchFIT exports the Content column as Markdown, so the importer converts it to clean post HTML automatically — no format choice to make.
+* New: Self-contained Markdown-to-HTML converter (headings, links, images, bold/italic, inline & fenced code, blockquotes, ordered/unordered lists, GitHub task lists, horizontal rules, and pipe tables).
+* New: Imports are matched to existing posts by slug (update or skip), run in AJAX batches with a live progress bar, and can force a post status or preserve the CSV's scheduled dates.
+* New: Webhook Defaults (default category, tags, and author) are now also applied to newly created posts during CSV import.
+* New: SearchFIT export columns (Type, Word Count, Read Time, Article Score, Keyword Difficulty, Search Volume, Target Keyword, Locale, Scheduled Date) are stored as post meta; Meta Description and Target Keyword sync to Yoast / Rank Math / SEOPress / AIOSEO.
+* UI: Consistent card corner radius across the admin screen and a single button style for all actions.
 
 = 1.3.0 =
 * Security: SSRF guard rejects URL fetches that resolve to private/loopback/link-local/reserved IPs (IPv4 and IPv6).
@@ -122,6 +151,9 @@ No application-level rate limit. Your host or WAF may enforce one.
 * Initial release: webhook article creation, API key auth, featured + content images, categories, tags, draft/pending/publish, health check, activity log.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+Adds bulk CSV import — upload a SearchFIT content-export CSV from the admin screen (with preview, slug-matched upsert, and batched progress) alongside the existing webhook. UI consistency fixes. Recommended.
 
 = 1.3.0 =
 Security hardening (SSRF guard, meta denylist, scoped iframe allowlist, JSON-LD validation) plus slug upsert, SEO sync, multilingual, defaults UI. Recommended.

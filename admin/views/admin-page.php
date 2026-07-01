@@ -149,7 +149,7 @@ $searchfit_all_tags   = get_tags( array( 'hide_empty' => false ) );
                 </div>
 
                 <!-- Regenerate Button -->
-                <button type="button" id="searchfit-regenerate-api-key" class="searchfit-btn searchfit-btn-text-danger">
+                <button type="button" id="searchfit-regenerate-api-key" class="searchfit-btn searchfit-btn-primary">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
                     </svg>
@@ -206,7 +206,7 @@ $searchfit_all_tags   = get_tags( array( 'hide_empty' => false ) );
     <!-- Webhook Defaults card. All persistence flows through options.php so we
          get a CSRF nonce from settings_fields() and the canonical
          sanitize_callbacks registered in searchfit.php. -->
-    <div class="searchfit-card-item searchfit-card-defaults" style="margin-top: 24px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 28px;">
+    <div class="searchfit-card-item searchfit-card-defaults" style="margin-top: 24px; background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 28px;">
         <div style="margin-bottom: 20px;">
             <h2 style="font-size: 18px; font-weight: 600; color: #1d2327; margin: 0 0 6px 0;">
                 <?php esc_html_e( 'Webhook Defaults', 'searchfit' ); ?>
@@ -317,8 +317,154 @@ $searchfit_all_tags   = get_tags( array( 'hide_empty' => false ) );
                 </label>
             </div>
 
-            <?php submit_button( __( 'Save Defaults', 'searchfit' ), 'primary', 'submit', false ); ?>
+            <?php
+            // A plain submit <button> (not WordPress's submit_button(), which
+            // emits <input class="button button-primary"> and inherits core's
+            // gradient/height styling) so this matches the <button> actions on
+            // the other cards exactly.
+            ?>
+            <button type="submit" name="submit" class="searchfit-btn searchfit-btn-primary">
+                <?php esc_html_e( 'Save Defaults', 'searchfit' ); ?>
+            </button>
         </form>
+    </div>
+
+    <?php
+    // Dropdown source data for the importer's author override reuses the same
+    // user list gathered above for the Webhook Defaults card.
+    ?>
+    <!-- Bulk CSV Import panel — the plugin's second ingestion mode. Where the
+         webhook accepts an incoming payload as-is, this imports a SearchFIT
+         content-export CSV. All work runs through nonce-protected admin-ajax
+         handlers (SearchFIT_Importer). -->
+    <div class="searchfit-panel searchfit-import-panel">
+        <div class="searchfit-panel-head">
+            <h2 class="searchfit-panel-title"><?php esc_html_e( 'Bulk Import from CSV', 'searchfit' ); ?></h2>
+            <p class="searchfit-panel-subtitle">
+                <?php esc_html_e( 'Import a SearchFIT content-export CSV to create posts in bulk. Rows are matched to existing posts by slug, so re-importing updates in place. Your Webhook Defaults (category, tags, author) are applied to newly created posts.', 'searchfit' ); ?>
+            </p>
+        </div>
+
+        <!-- Status handling -->
+        <div class="searchfit-import-field">
+            <label class="searchfit-import-label" for="searchfit_import_status"><?php esc_html_e( 'Post status', 'searchfit' ); ?></label>
+            <select id="searchfit_import_status" class="searchfit-import-select">
+                <option value="csv"><?php esc_html_e( 'Use status from CSV (published / draft / scheduled)', 'searchfit' ); ?></option>
+                <option value="draft"><?php esc_html_e( 'Force all to Draft', 'searchfit' ); ?></option>
+                <option value="pending"><?php esc_html_e( 'Force all to Pending review', 'searchfit' ); ?></option>
+                <option value="publish"><?php esc_html_e( 'Force all to Publish', 'searchfit' ); ?></option>
+            </select>
+            <p class="searchfit-import-help"><?php esc_html_e( 'When using the CSV status, "scheduled" rows with a future date become scheduled posts.', 'searchfit' ); ?></p>
+        </div>
+
+        <!-- Duplicate handling -->
+        <div class="searchfit-import-field">
+            <label class="searchfit-import-label" for="searchfit_import_duplicates"><?php esc_html_e( 'If a post with the same slug exists', 'searchfit' ); ?></label>
+            <select id="searchfit_import_duplicates" class="searchfit-import-select">
+                <option value="update"><?php esc_html_e( 'Update the existing post', 'searchfit' ); ?></option>
+                <option value="skip"><?php esc_html_e( 'Skip the row', 'searchfit' ); ?></option>
+            </select>
+        </div>
+
+        <!-- Author override -->
+        <div class="searchfit-import-field">
+            <label class="searchfit-import-label" for="searchfit_import_author"><?php esc_html_e( 'Author', 'searchfit' ); ?></label>
+            <select id="searchfit_import_author" class="searchfit-import-select">
+                <option value="0"><?php esc_html_e( 'Use Webhook Defaults author', 'searchfit' ); ?></option>
+                <?php foreach ( $searchfit_users as $searchfit_user ) : ?>
+                    <option value="<?php echo esc_attr( $searchfit_user->ID ); ?>">
+                        <?php
+                        echo esc_html( $searchfit_user->display_name );
+                        echo ' (' . esc_html( $searchfit_user->user_login ) . ')';
+                        ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <!-- Category — populated from the site's own categories, pre-selected to
+             the saved Webhook Default. Applied to newly created posts. -->
+        <div class="searchfit-import-field">
+            <label class="searchfit-import-label" for="searchfit_import_category"><?php esc_html_e( 'Category for imported posts', 'searchfit' ); ?></label>
+            <select id="searchfit_import_category" class="searchfit-import-select">
+                <option value="0" <?php selected( $searchfit_default_category, 0 ); ?>><?php esc_html_e( '— None —', 'searchfit' ); ?></option>
+                <?php foreach ( $searchfit_categories as $searchfit_category ) : ?>
+                    <option value="<?php echo esc_attr( $searchfit_category->term_id ); ?>" <?php selected( $searchfit_default_category, $searchfit_category->term_id ); ?>>
+                        <?php echo esc_html( $searchfit_category->name ); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <p class="searchfit-import-help"><?php esc_html_e( 'Defaults to your Webhook Defaults category. Change it here for this import only.', 'searchfit' ); ?></p>
+        </div>
+
+        <!-- Tags — populated from the site's own tags, pre-selected to the saved
+             Webhook Defaults. -->
+        <div class="searchfit-import-field">
+            <label class="searchfit-import-label" for="searchfit_import_tags"><?php esc_html_e( 'Tags for imported posts', 'searchfit' ); ?></label>
+            <?php if ( empty( $searchfit_all_tags ) ) : ?>
+                <p class="searchfit-import-help"><?php esc_html_e( 'No tags exist yet. Create some under Posts → Tags.', 'searchfit' ); ?></p>
+            <?php else : ?>
+                <select id="searchfit_import_tags" class="searchfit-import-select" multiple size="6" style="min-height: 140px;">
+                    <?php foreach ( $searchfit_all_tags as $searchfit_tag ) : ?>
+                        <option value="<?php echo esc_attr( $searchfit_tag->term_id ); ?>" <?php selected( in_array( (int) $searchfit_tag->term_id, $searchfit_default_tags, true ) ); ?>>
+                            <?php echo esc_html( $searchfit_tag->name ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="searchfit-import-help"><?php esc_html_e( 'Hold Ctrl / Cmd to select multiple. Defaults to your Webhook Defaults tags.', 'searchfit' ); ?></p>
+            <?php endif; ?>
+        </div>
+
+        <!-- File dropzone -->
+        <div class="searchfit-import-field">
+            <label class="searchfit-import-label"><?php esc_html_e( 'CSV file', 'searchfit' ); ?></label>
+            <div id="searchfit-dropzone" class="searchfit-dropzone" tabindex="0" role="button" aria-label="<?php esc_attr_e( 'Choose a CSV file', 'searchfit' ); ?>">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" x2="12" y1="3" y2="15"></line>
+                </svg>
+                <span class="searchfit-dropzone-text"><?php esc_html_e( 'Drop your CSV here or click to browse', 'searchfit' ); ?></span>
+                <span id="searchfit-dropzone-filename" class="searchfit-dropzone-filename"></span>
+            </div>
+            <input type="file" id="searchfit-import-file" accept=".csv,text/csv" style="display:none;" />
+        </div>
+
+        <!-- Preview — rendered from the first rows of the dropped CSV so the
+             admin can confirm they picked the right file before importing. -->
+        <div id="searchfit-import-preview" class="searchfit-import-preview">
+            <div class="searchfit-preview-head">
+                <span class="searchfit-preview-title"><?php esc_html_e( 'Preview', 'searchfit' ); ?></span>
+                <span id="searchfit-preview-count" class="searchfit-preview-count"></span>
+            </div>
+            <div class="searchfit-preview-scroll">
+                <table class="searchfit-preview-table">
+                    <thead id="searchfit-preview-head-row"></thead>
+                    <tbody id="searchfit-preview-body"></tbody>
+                </table>
+            </div>
+            <p class="searchfit-preview-note"><?php esc_html_e( 'Showing the first few rows only. Check the columns line up before importing.', 'searchfit' ); ?></p>
+        </div>
+
+        <div class="searchfit-import-actions">
+            <button type="button" id="searchfit-import-start" class="searchfit-btn searchfit-btn-primary" disabled>
+                <?php esc_html_e( 'Start Import', 'searchfit' ); ?>
+            </button>
+        </div>
+
+        <!-- Progress -->
+        <div id="searchfit-import-progress" class="searchfit-import-progress">
+            <div class="searchfit-progress-track">
+                <div id="searchfit-progress-bar" class="searchfit-progress-bar"></div>
+            </div>
+            <p id="searchfit-progress-status" class="searchfit-progress-status"></p>
+        </div>
+
+        <!-- Summary chips -->
+        <div id="searchfit-import-summary" class="searchfit-import-summary"></div>
+
+        <!-- Error notice -->
+        <div id="searchfit-import-notice" class="searchfit-import-notice error"></div>
     </div>
 </div>
 
@@ -361,6 +507,15 @@ $searchfit_all_tags   = get_tags( array( 'hide_empty' => false ) );
     "status": "draft"
   }'</pre>
                     </div>
+
+                    <p class="searchfit-doc-note">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <path d="M12 16v-4"></path>
+                            <path d="M12 8h.01"></path>
+                        </svg>
+                        <?php esc_html_e( 'Prefer a one-time bulk load? Close this panel and use the "Bulk Import from CSV" section on this page to import a SearchFIT content-export CSV — no code required.', 'searchfit' ); ?>
+                    </p>
                 </div>
 
                 <!-- Endpoints -->
