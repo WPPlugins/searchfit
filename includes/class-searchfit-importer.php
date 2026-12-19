@@ -336,6 +336,7 @@ class SearchFIT_Importer {
         if ( is_wp_error( $dir ) ) {
             return $dir;
         }
+        $this->delete_stale_jobs( $dir['dir'] );
         $job_id = bin2hex( random_bytes( 16 ) );
         $file   = trailingslashit( $dir['dir'] ) . 'job-' . $job_id . '.json';
         $json   = wp_json_encode( $rows );
@@ -346,6 +347,24 @@ class SearchFIT_Importer {
             return new WP_Error( 'write', __( 'Could not save the import job to disk.', 'searchfit' ) );
         }
         return $job_id;
+    }
+
+    /**
+     * Remove job files from imports that were previewed but never finished, so
+     * unpublished content does not linger in the uploads folder.
+     *
+     * @param string $dir Jobs directory.
+     */
+    private function delete_stale_jobs( $dir ) {
+        $files = glob( trailingslashit( $dir ) . 'job-*.json' );
+        if ( ! is_array( $files ) ) {
+            return;
+        }
+        foreach ( $files as $file ) {
+            if ( is_file( $file ) && filemtime( $file ) < time() - DAY_IN_SECONDS ) {
+                wp_delete_file( $file );
+            }
+        }
     }
 
     /**
@@ -464,14 +483,15 @@ class SearchFIT_Importer {
         if ( ! empty( $status_plan['post_date'] ) ) {
             $post_data['post_date']     = $status_plan['post_date'];
             $post_data['post_date_gmt'] = get_gmt_from_date( $status_plan['post_date'] );
+            // Without this, wp_update_post() discards the date of a post that was
+            // a draft and a re-imported "scheduled" row goes live immediately.
+            $post_data['edit_date']     = true;
         }
 
         if ( $is_update ) {
             $post_data['ID'] = $existing_id;
-            $post_id         = wp_update_post( $post_data, true );
-        } else {
-            $post_id = wp_insert_post( $post_data, true );
         }
+        $post_id = SearchFIT_Webhook::save_post( $post_data );
 
         if ( is_wp_error( $post_id ) ) {
             return $this->row_result( $line, 'error', 0, $title, $post_id->get_error_message() );
@@ -534,9 +554,9 @@ class SearchFIT_Importer {
             $out['status'] = $status_mode;
             // Even when forcing publish, keep the scheduled date as the post date
             // if it parses, so the timeline is preserved.
-            $ts = $scheduled ? strtotime( $scheduled ) : false;
+            $ts = $this->parse_scheduled_date( $scheduled );
             if ( 'publish' === $status_mode && $ts ) {
-                $out['post_date'] = gmdate( 'Y-m-d H:i:s', $ts );
+                $out['post_date'] = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $ts ) );
             }
             return $out;
         }
@@ -546,9 +566,9 @@ class SearchFIT_Importer {
             case 'published':
             case 'publish':
                 $out['status'] = 'publish';
-                $ts            = $scheduled ? strtotime( $scheduled ) : false;
+                $ts            = $this->parse_scheduled_date( $scheduled );
                 if ( $ts ) {
-                    $out['post_date'] = gmdate( 'Y-m-d H:i:s', $ts );
+                    $out['post_date'] = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $ts ) );
                 }
                 break;
 
@@ -557,15 +577,15 @@ class SearchFIT_Importer {
                 break;
 
             case 'scheduled':
-                $ts = $scheduled ? strtotime( $scheduled ) : false;
+                $ts = $this->parse_scheduled_date( $scheduled );
                 if ( $ts && $ts > time() ) {
                     // Genuinely in the future → a real WP scheduled post.
                     $out['status']    = 'future';
-                    $out['post_date'] = gmdate( 'Y-m-d H:i:s', $ts );
+                    $out['post_date'] = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $ts ) );
                 } elseif ( $ts ) {
                     // Scheduled in the past → publish at that date.
                     $out['status']    = 'publish';
-                    $out['post_date'] = gmdate( 'Y-m-d H:i:s', $ts );
+                    $out['post_date'] = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $ts ) );
                 } else {
                     $out['status'] = 'draft';
                 }
@@ -578,6 +598,32 @@ class SearchFIT_Importer {
         }
 
         return $out;
+    }
+
+    /**
+     * Parse a Scheduled Date into a Unix timestamp.
+     *
+     * A value carrying its own offset ("2026-01-05T09:00:00Z") is that exact
+     * instant; a bare date/time is read in the site's timezone.
+     *
+     * @param string $value
+     * @return int|false
+     */
+    private function parse_scheduled_date( $value ) {
+        if ( '' === trim( (string) $value ) ) {
+            return false;
+        }
+        if ( function_exists( 'wp_timezone' ) ) {
+            $timezone = wp_timezone();
+        } else {
+            // WordPress < 5.3.
+            $name     = get_option( 'timezone_string' );
+            $offset   = (float) get_option( 'gmt_offset', 0 );
+            $minutes  = (int) round( abs( $offset ) * 60 );
+            $timezone = new DateTimeZone( $name ? $name : sprintf( '%s%02d:%02d', $offset < 0 ? '-' : '+', intdiv( $minutes, 60 ), $minutes % 60 ) );
+        }
+        $date = date_create( $value, $timezone );
+        return $date ? $date->getTimestamp() : false;
     }
 
     /**
@@ -602,7 +648,7 @@ class SearchFIT_Importer {
             if ( ! isset( $row[ $col ] ) || '' === trim( (string) $row[ $col ] ) ) {
                 continue;
             }
-            update_post_meta( $post_id, $meta_key, sanitize_text_field( $row[ $col ] ) );
+            update_post_meta( $post_id, $meta_key, wp_slash( sanitize_text_field( $row[ $col ] ) ) );
         }
     }
 

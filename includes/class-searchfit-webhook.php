@@ -171,10 +171,14 @@ class SearchFIT_Webhook {
             'status'             => array(
                 'required'          => false,
                 'type'              => 'string',
-                'default'           => 'draft',
+                // No 'default' here: REST would fill it in for every request,
+                // hiding the fact that the caller omitted it. That forced
+                // upserts of live posts back to draft and made the "Default
+                // post status" setting a no-op. See handle_article_submission().
                 'enum'              => array( 'draft', 'publish', 'pending' ),
                 'sanitize_callback' => 'sanitize_text_field',
-                'description'       => __( 'The post status.', 'searchfit' ),
+                'validate_callback' => array( $this, 'validate_status_param' ),
+                'description'       => __( 'The post status. When omitted: an existing post keeps its status, a new post uses the default from the plugin settings.', 'searchfit' ),
             ),
             'excerpt'            => array(
                 'required'          => false,
@@ -239,6 +243,31 @@ class SearchFIT_Webhook {
                 'type'        => 'object',
                 'description' => __( 'Custom meta fields. Underscore-prefixed keys hit a denylist of WP-internal fields and are rejected.', 'searchfit' ),
             ),
+        );
+    }
+
+    /**
+     * Validate the `status` argument.
+     *
+     * WordPress does not enforce `enum` on args that define their own
+     * sanitize_callback, so without this any string reached wp_insert_post().
+     * `private` and `future` are not advertised but have always worked, so they
+     * stay accepted. Empty values mean "not supplied".
+     *
+     * @param mixed $value Raw value.
+     * @return true|WP_Error
+     */
+    public function validate_status_param( $value ) {
+        if ( null === $value || '' === $value ) {
+            return true;
+        }
+        if ( is_string( $value ) && in_array( trim( $value ), array( 'draft', 'publish', 'pending', 'private', 'future' ), true ) ) {
+            return true;
+        }
+        return new WP_Error(
+            'rest_invalid_param',
+            __( 'Invalid status. Use draft, publish, or pending.', 'searchfit' ),
+            array( 'status' => 400 )
         );
     }
 
@@ -341,6 +370,7 @@ class SearchFIT_Webhook {
                 'type'              => 'string',
                 'enum'              => array( 'draft', 'publish', 'pending' ),
                 'sanitize_callback' => 'sanitize_text_field',
+                'validate_callback' => array( $this, 'validate_status_param' ),
                 'description'       => __( 'The post status (preserves existing if not provided).', 'searchfit' ),
             ),
             'excerpt'            => array(
@@ -544,8 +574,10 @@ class SearchFIT_Webhook {
             return $auth_error;
         }
 
-        $per_page = $request->get_param( 'per_page' );
-        $page     = $request->get_param( 'page' );
+        // Enforced here because WordPress skips minimum/maximum on args that
+        // define their own sanitize_callback.
+        $per_page = min( 100, max( 1, (int) $request->get_param( 'per_page' ) ) );
+        $page     = max( 1, (int) $request->get_param( 'page' ) );
         $status   = $request->get_param( 'status' );
         $author   = $request->get_param( 'author' );
         $search   = $request->get_param( 'search' );
@@ -726,7 +758,7 @@ class SearchFIT_Webhook {
             if ( empty( $status ) ) {
                 $status = get_option( 'searchfit_default_post_status', 'draft' );
             }
-            if ( ! in_array( $status, array( 'draft', 'publish', 'pending' ), true ) ) {
+            if ( ! in_array( $status, array( 'draft', 'publish', 'pending', 'private', 'future' ), true ) ) {
                 $status = 'draft';
             }
         }
@@ -787,10 +819,8 @@ class SearchFIT_Webhook {
 
         if ( $is_upsert ) {
             $post_data['ID'] = $existing_post_id;
-            $post_id         = wp_update_post( $post_data, true );
-        } else {
-            $post_id = wp_insert_post( $post_data, true );
         }
+        $post_id = self::save_post( $post_data );
         if ( is_wp_error( $post_id ) ) {
             return new WP_Error(
                 $is_upsert ? 'post_update_failed' : 'post_creation_failed',
@@ -805,7 +835,7 @@ class SearchFIT_Webhook {
         $images          = $request->get_param( 'images' );
         if ( ! empty( $images ) && is_array( $images ) ) {
             $rendered = $this->process_content_images( $content, $images, $post_id, $uploaded_images );
-            wp_update_post(
+            self::save_post(
                 array(
                     'ID'           => $post_id,
                     'post_content' => $rendered,
@@ -1013,7 +1043,7 @@ class SearchFIT_Webhook {
             $changes[]                = 'author';
         }
 
-        $result = wp_update_post( $post_data, true );
+        $result = self::save_post( $post_data );
         if ( is_wp_error( $result ) ) {
             return new WP_Error(
                 'post_update_failed',
@@ -1169,7 +1199,7 @@ class SearchFIT_Webhook {
         }
 
         // Download the file.
-        $tmp = download_url( $file_url );
+        $tmp = $this->download_remote_file( $file_url );
 
         if ( is_wp_error( $tmp ) ) {
             return new WP_Error(
@@ -1342,7 +1372,7 @@ class SearchFIT_Webhook {
         }
 
         // Download the image.
-        $tmp = download_url( $url );
+        $tmp = $this->download_remote_file( $url );
 
         if ( is_wp_error( $tmp ) ) {
             return false;
@@ -1458,7 +1488,12 @@ class SearchFIT_Webhook {
         $caption       = isset( $image_data['caption'] ) ? $image_data['caption'] : '';
         $link          = isset( $image_data['link'] ) ? esc_url( $image_data['link'] ) : '';
         $align         = isset( $image_data['align'] ) ? $image_data['align'] : 'none';
-        $size          = isset( $image_data['size'] ) ? $image_data['size'] : 'large';
+        $size          = isset( $image_data['size'] ) && is_string( $image_data['size'] ) ? sanitize_html_class( $image_data['size'], 'large' ) : 'large';
+
+        // Only real WordPress alignments may reach the class attribute.
+        if ( ! in_array( $align, array( 'left', 'center', 'right', 'wide', 'full' ), true ) ) {
+            $align = 'none';
+        }
 
         // Get image at specified size.
         $img_src    = wp_get_attachment_image_src( $attachment_id, $size );
@@ -1692,7 +1727,40 @@ class SearchFIT_Webhook {
             return 0;
         }
         $post = get_page_by_path( $slug, OBJECT, 'post' );
-        return $post ? (int) $post->ID : 0;
+        // get_page_by_path() also returns attachments. Treating one as a match
+        // would turn the media item into a post.
+        return ( $post && 'post' === $post->post_type ) ? (int) $post->ID : 0;
+    }
+
+    /**
+     * Insert or update a post from unslashed data.
+     *
+     * wp_insert_post() / wp_update_post() expect slashed input and strip one
+     * level of backslashes, so unslashed content lost every "\" (code samples,
+     * regexes, Windows paths). Also keeps the scoped iframe rule active during
+     * the save: API requests have no logged-in user, so WordPress runs its own
+     * KSES pass here, which would remove the embeds we just allowlisted.
+     *
+     * Content must already have been through sanitize_post_content().
+     *
+     * @param array $post_data Unslashed post fields. Updates when ID is set.
+     * @return int|WP_Error
+     */
+    public static function save_post( array $post_data ) {
+        $allow_embeds = (bool) get_option( 'searchfit_allow_embeds', false );
+        $post_data    = wp_slash( $post_data );
+
+        if ( $allow_embeds ) {
+            add_filter( 'wp_kses_allowed_html', array( __CLASS__, 'allow_iframe_in_post_kses' ), 10, 2 );
+        }
+        $result = empty( $post_data['ID'] )
+            ? wp_insert_post( $post_data, true )
+            : wp_update_post( $post_data, true );
+        if ( $allow_embeds ) {
+            remove_filter( 'wp_kses_allowed_html', array( __CLASS__, 'allow_iframe_in_post_kses' ), 10 );
+        }
+
+        return $result;
     }
 
     /**
@@ -1833,22 +1901,22 @@ class SearchFIT_Webhook {
         $keywords    = is_string( $keywords ) ? sanitize_text_field( $keywords ) : '';
 
         if ( '' !== $title ) {
-            update_post_meta( $post_id, '_yoast_wpseo_title', $title );
-            update_post_meta( $post_id, 'rank_math_title', $title );
-            update_post_meta( $post_id, '_seopress_titles_title', $title );
-            update_post_meta( $post_id, '_aioseop_title', $title );
+            update_post_meta( $post_id, '_yoast_wpseo_title', wp_slash( $title ) );
+            update_post_meta( $post_id, 'rank_math_title', wp_slash( $title ) );
+            update_post_meta( $post_id, '_seopress_titles_title', wp_slash( $title ) );
+            update_post_meta( $post_id, '_aioseop_title', wp_slash( $title ) );
         }
         if ( '' !== $description ) {
-            update_post_meta( $post_id, '_yoast_wpseo_metadesc', $description );
-            update_post_meta( $post_id, 'rank_math_description', $description );
-            update_post_meta( $post_id, '_seopress_titles_desc', $description );
-            update_post_meta( $post_id, '_aioseop_description', $description );
+            update_post_meta( $post_id, '_yoast_wpseo_metadesc', wp_slash( $description ) );
+            update_post_meta( $post_id, 'rank_math_description', wp_slash( $description ) );
+            update_post_meta( $post_id, '_seopress_titles_desc', wp_slash( $description ) );
+            update_post_meta( $post_id, '_aioseop_description', wp_slash( $description ) );
         }
         if ( '' !== $keywords ) {
-            update_post_meta( $post_id, '_yoast_wpseo_focuskw', $keywords );
-            update_post_meta( $post_id, 'rank_math_focus_keyword', $keywords );
-            update_post_meta( $post_id, '_seopress_analysis_target_kw', $keywords );
-            update_post_meta( $post_id, '_aioseop_keywords', $keywords );
+            update_post_meta( $post_id, '_yoast_wpseo_focuskw', wp_slash( $keywords ) );
+            update_post_meta( $post_id, 'rank_math_focus_keyword', wp_slash( $keywords ) );
+            update_post_meta( $post_id, '_seopress_analysis_target_kw', wp_slash( $keywords ) );
+            update_post_meta( $post_id, '_aioseop_keywords', wp_slash( $keywords ) );
         }
     }
 
@@ -1883,7 +1951,7 @@ class SearchFIT_Webhook {
         $host = $parts['host'];
         // If the host is a literal IP, validate it directly.
         if ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
-            return false !== filter_var(
+            return ! $this->is_shared_address( $host ) && false !== filter_var(
                 $host,
                 FILTER_VALIDATE_IP,
                 FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
@@ -1917,6 +1985,9 @@ class SearchFIT_Webhook {
             return false;
         }
         foreach ( $ips as $ip ) {
+            if ( $this->is_shared_address( $ip ) ) {
+                return false;
+            }
             // FILTER_FLAG_NO_PRIV_RANGE blocks RFC1918 + IPv6 ULA (fc00::/7).
             // FILTER_FLAG_NO_RES_RANGE blocks loopback (127.0.0.0/8, ::1),
             // link-local (169.254.0.0/16, fe80::/10), and other reserved
@@ -1930,6 +2001,54 @@ class SearchFIT_Webhook {
             }
         }
         return true;
+    }
+
+    /**
+     * Carrier-grade NAT space (100.64.0.0/10). PHP's filter flags do not cover
+     * it, yet some clouds serve instance metadata from it.
+     *
+     * @param string $ip
+     * @return bool
+     */
+    private function is_shared_address( $ip ) {
+        $long = ip2long( $ip );
+        return false !== $long && ( $long & 0xFFC00000 ) === 0x64400000;
+    }
+
+    /**
+     * download_url() with the SSRF guard applied to every redirect as well.
+     *
+     * Checking only the first URL is not enough: a public host can redirect to
+     * an internal one, and older WordPress versions do not treat link-local
+     * addresses (cloud metadata) as unsafe.
+     *
+     * @param string $url URL that already passed is_safe_remote_url().
+     * @return string|WP_Error Temp file path.
+     */
+    private function download_remote_file( $url ) {
+        $guard = array( $this, 'reject_unsafe_redirect' );
+        add_action( 'requests-requests.before_redirect', $guard );
+        $tmp = download_url( $url );
+        remove_action( 'requests-requests.before_redirect', $guard );
+        return $tmp;
+    }
+
+    /**
+     * Abort a redirect to a non-public address. WP_Http catches the exception
+     * and returns it as a WP_Error. Public only because it is a hook callback.
+     *
+     * @param string $location Redirect target.
+     */
+    public function reject_unsafe_redirect( $location ) {
+        if ( $this->is_safe_remote_url( $location ) ) {
+            return;
+        }
+        $message = __( 'Refusing to follow redirect to a non-public address.', 'searchfit' );
+        // Requests was namespaced in WordPress 6.2.
+        if ( class_exists( '\WpOrg\Requests\Exception' ) ) {
+            throw new \WpOrg\Requests\Exception( esc_html( $message ), 'searchfit.unsafe_redirect' );
+        }
+        throw new Requests_Exception( esc_html( $message ), 'searchfit.unsafe_redirect' );
     }
 
     /**
@@ -2002,7 +2121,7 @@ class SearchFIT_Webhook {
             } else {
                 $meta_key = 'searchfit_' . sanitize_key( $key );
             }
-            update_post_meta( $post_id, $meta_key, $value );
+            update_post_meta( $post_id, $meta_key, wp_slash( $value ) );
             $applied[] = $meta_key;
         }
         return $applied;
@@ -2036,7 +2155,9 @@ class SearchFIT_Webhook {
             delete_post_meta( $post_id, '_searchfit_jsonld' );
             return;
         }
-        update_post_meta( $post_id, '_searchfit_jsonld', $scripts );
+        // update_post_meta() strips backslashes. Without wp_slash() every \uXXXX,
+        // \" and \n escape was destroyed, corrupting quotes and accents.
+        update_post_meta( $post_id, '_searchfit_jsonld', wp_slash( $scripts ) );
     }
 
     /**
@@ -2104,21 +2225,29 @@ class SearchFIT_Webhook {
             '/<iframe\b[^>]*>(?:.*?<\/iframe>)?/is',
             function ( $m ) use ( $allowed ) {
                 $tag = $m[0];
-                if ( ! preg_match( '/\bsrc\s*=\s*["\']([^"\']+)["\']/i', $tag, $src_match ) ) {
+                // Walk whole attributes, so text that merely looks like a src
+                // inside another attribute (title="src='...'") is not mistaken
+                // for the real one.
+                preg_match_all( '/\s([a-z][a-z0-9-]*)\s*=\s*("[^"]*"|\'[^\']*\')/i', $tag, $attrs, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
+                $src = null;
+                foreach ( $attrs as $attr ) {
+                    if ( 'src' === strtolower( $attr[1][0] ) ) {
+                        if ( null !== $src ) {
+                            return ''; // Ambiguous: more than one src.
+                        }
+                        $src = $attr[2];
+                    }
+                }
+                if ( null === $src ) {
                     return '';
                 }
-                $url  = $src_match[1];
+                $url  = substr( $src[0], 1, -1 );
                 $host = wp_parse_url( $url, PHP_URL_HOST );
-                if ( ! $host || ! in_array( strtolower( $host ), $allowed, true ) ) {
+                if ( ! $host || false !== strpos( $url, '\\' ) || ! in_array( strtolower( $host ), $allowed, true ) ) {
                     return '';
                 }
                 $url = preg_replace( '#^http://#i', 'https://', $url );
-                return preg_replace(
-                    '/\bsrc\s*=\s*["\'][^"\']+["\']/i',
-                    'src="' . esc_url( $url ) . '"',
-                    $tag,
-                    1
-                );
+                return substr_replace( $tag, '"' . esc_url( $url ) . '"', $src[1], strlen( $src[0] ) );
             },
             $content
         );

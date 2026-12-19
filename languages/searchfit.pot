@@ -1,312 +1,810 @@
 # Copyright (C) 2026 SearchFIT
-# This file is distributed under the same license as the SearchFIT plugin.
+# This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: SearchFIT 1.0.0\n"
-"Report-Msgid-Bugs-To: https://searchfit.ai/support\n"
-"Last-Translator: SearchFIT <support@searchfit.ai>\n"
-"Language-Team: SearchFIT <support@searchfit.ai>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-01-29T00:00:00+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.9.0\n"
+"POT-Creation-Date: 2026-12-19T12:29:24+00:00\n"
+"Project-Id-Version: SearchFIT 1.4.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/searchfit\n"
 "X-Domain: searchfit\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
+#. Author of the plugin
+#: searchfit.php:3
+#: searchfit.php:7
+#: searchfit.php:222
+#: searchfit.php:223
+#: admin/views/admin-page.php:66
 msgid "SearchFIT"
 msgstr ""
 
 #. Plugin URI of the plugin
-msgid "https://searchfit.ai"
+#: searchfit.php:4
+msgid "https://searchfit.ai/integrations/wordpress"
 msgstr ""
 
 #. Description of the plugin
-msgid "Receive articles via webhook API to automatically create WordPress posts with images, categories, and tags."
-msgstr ""
-
-#. Author of the plugin
-msgid "SearchFIT"
+#: searchfit.php:5
+msgid "Automate your WordPress content with AI. Receive articles via secure webhook API, or bulk-import a SearchFIT content-export CSV — creating posts with images, categories, and tags. Perfect for ChatGPT, Claude, and AI content workflows."
 msgstr ""
 
 #. Author URI of the plugin
+#: searchfit.php:8
 msgid "https://searchfit.ai"
 msgstr ""
 
-#: searchfit.php:133
-#: searchfit.php:134
-msgid "SearchFIT"
-msgstr ""
-
-#: searchfit.php:197
-msgid "Copied!"
-msgstr ""
-
-#: searchfit.php:198
-msgid "Failed to copy"
-msgstr ""
-
-#: searchfit.php:199
-msgid "Are you sure you want to regenerate the API key? The old key will stop working immediately."
-msgstr ""
-
-#: searchfit.php:200
-msgid "Regenerating..."
-msgstr ""
-
-#: searchfit.php:201
-msgid "Failed to regenerate API key. Please try again."
-msgstr ""
-
-#: searchfit.php:215
-msgid "Security check failed."
-msgstr ""
-
-#: searchfit.php:224
-msgid "You do not have permission to perform this action."
-msgstr ""
-
-#: searchfit.php:235
-msgid "API key regenerated successfully."
-msgstr ""
-
-#: admin/views/admin-page.php:34
+#: admin/views/admin-page.php:63
 msgid "SearchFIT Logo"
 msgstr ""
 
-#: admin/views/admin-page.php:55
+#: admin/views/admin-page.php:84
 msgid "API Credentials"
 msgstr ""
 
-#: admin/views/admin-page.php:56
+#: admin/views/admin-page.php:85
 msgid "Use these credentials to send articles to your WordPress site."
 msgstr ""
 
-#: admin/views/admin-page.php:61
+#: admin/views/admin-page.php:90
 msgid "API Key"
 msgstr ""
 
-#: admin/views/admin-page.php:70
+#: admin/views/admin-page.php:99
 msgid "Copy API Key"
 msgstr ""
 
-#: admin/views/admin-page.php:75
+#: admin/views/admin-page.php:104
+#: admin/views/admin-page.php:125
+#: admin/views/admin-page.php:146
+#: searchfit.php:302
 msgid "Copied!"
 msgstr ""
 
-#: admin/views/admin-page.php:82
+#: admin/views/admin-page.php:111
 msgid "Webhook URL"
 msgstr ""
 
-#: admin/views/admin-page.php:91
+#: admin/views/admin-page.php:120
 msgid "Copy Webhook URL"
 msgstr ""
 
-#: admin/views/admin-page.php:106
+#: admin/views/admin-page.php:132
+msgid "Media Upload URL"
+msgstr ""
+
+#: admin/views/admin-page.php:141
+msgid "Copy Media URL"
+msgstr ""
+
+#: admin/views/admin-page.php:156
 msgid "Regenerate API Key"
 msgstr ""
 
-#: admin/views/admin-page.php:123
+#: admin/views/admin-page.php:174
 msgid "How it Works"
 msgstr ""
 
-#: admin/views/admin-page.php:124
+#: admin/views/admin-page.php:175
 msgid "Send articles to your WordPress site programmatically via our REST API."
 msgstr ""
 
-#: admin/views/admin-page.php:130
+#: admin/views/admin-page.php:181
 msgid "Copy your API Key and Webhook URL from the credentials card"
 msgstr ""
 
-#: admin/views/admin-page.php:134
+#: admin/views/admin-page.php:185
 msgid "Send a POST request with your article data (title, content, categories)"
 msgstr ""
 
-#: admin/views/admin-page.php:138
+#: admin/views/admin-page.php:189
 msgid "Your article is automatically created as a WordPress post"
 msgstr ""
 
-#: admin/views/admin-page.php:144
+#: admin/views/admin-page.php:195
 msgid "View API Documentation"
 msgstr ""
 
-#: admin/views/admin-page.php:162
-msgid "API Documentation"
-msgstr ""
-
-#: admin/views/admin-page.php:163
-msgid "Learn how to use the SearchFIT webhook API"
-msgstr ""
-
-#: admin/views/admin-page.php:165
-msgid "Close"
-msgstr ""
-
-#: admin/views/admin-page.php:181
-msgid "Quick Start"
-msgstr ""
-
-#: admin/views/admin-page.php:183
-msgid "Send a POST request to create articles programmatically. Perfect for automated content workflows."
-msgstr ""
-
-#: admin/views/admin-page.php:204
-msgid "Endpoints"
-msgstr ""
-
 #: admin/views/admin-page.php:212
-msgid "Create a new article"
+msgid "Webhook Defaults"
 msgstr ""
 
-#: admin/views/admin-page.php:219
-msgid "Check API status"
+#: admin/views/admin-page.php:215
+msgid "These values are applied when an incoming webhook does not supply them. Explicit fields in the request always override these defaults."
+msgstr ""
+
+#: admin/views/admin-page.php:227
+msgid "Default post status"
+msgstr ""
+
+#: admin/views/admin-page.php:230
+msgid "Draft (review before publishing)"
+msgstr ""
+
+#: admin/views/admin-page.php:231
+msgid "Publish immediately"
 msgstr ""
 
 #: admin/views/admin-page.php:232
-msgid "Authentication"
+msgid "Pending review"
 msgstr ""
 
 #: admin/views/admin-page.php:234
-msgid "Include your API key in the request header:"
+msgid "Used when the webhook payload omits the \"status\" field."
 msgstr ""
 
-#: admin/views/admin-page.php:246
-msgid "You can also use Bearer token:"
+#: admin/views/admin-page.php:240
+msgid "Default author"
 msgstr ""
 
-#: admin/views/admin-page.php:261
-msgid "Request Parameters"
+#: admin/views/admin-page.php:243
+msgid "Auto-detect (first administrator)"
 msgstr ""
 
-#: admin/views/admin-page.php:268
-msgid "title"
+#: admin/views/admin-page.php:256
+msgid "Used when the webhook payload omits \"author_id\"."
 msgstr ""
 
-#: admin/views/admin-page.php:270
-msgid "required"
+#: admin/views/admin-page.php:262
+msgid "Default category"
+msgstr ""
+
+#: admin/views/admin-page.php:265
+#: admin/views/admin-page.php:390
+msgid "— None —"
 msgstr ""
 
 #: admin/views/admin-page.php:272
-msgid "The article title"
+msgid "Applied to new posts when the webhook payload omits \"categories\". Has no effect on posts updated via slug."
 msgstr ""
 
 #: admin/views/admin-page.php:278
-msgid "content"
+msgid "Default tags"
 msgstr ""
 
-#: admin/views/admin-page.php:282
-msgid "The article content (HTML allowed)"
-msgstr ""
-
-#: admin/views/admin-page.php:288
-msgid "status"
+#: admin/views/admin-page.php:281
+#: admin/views/admin-page.php:405
+msgid "No tags exist yet. Create some under Posts → Tags."
 msgstr ""
 
 #: admin/views/admin-page.php:290
-msgid "optional"
+msgid "Hold Ctrl / Cmd to select multiple. Applied to new posts when the webhook omits \"tags\"."
 msgstr ""
 
-#: admin/views/admin-page.php:292
-msgid "Post status: draft, publish, or pending"
+#: admin/views/admin-page.php:299
+msgid "Allow video & audio embeds in webhook content"
 msgstr ""
 
-#: admin/views/admin-page.php:298
-msgid "excerpt"
-msgstr ""
-
-#: admin/views/admin-page.php:302
-msgid "Article excerpt/summary"
-msgstr ""
-
-#: admin/views/admin-page.php:308
-msgid "categories"
+#: admin/views/admin-page.php:301
+msgid "When enabled, <iframe> tags in incoming content are kept only if their src host is on the allowlist (YouTube, Vimeo, SoundCloud, Spotify, Loom, TikTok, Apple Podcasts, Dailymotion). All other iframes are stripped. Disabled by default for safety."
 msgstr ""
 
 #: admin/views/admin-page.php:312
-msgid "Category names or IDs"
+msgid "Strip duplicate hero from body"
 msgstr ""
 
-#: admin/views/admin-page.php:318
-msgid "tags"
+#: admin/views/admin-page.php:314
+msgid "When the request supplies a featured image, remove the first <h1> and first <img> from the body content so the hero is not displayed twice."
 msgstr ""
 
-#: admin/views/admin-page.php:322
-msgid "Tag names to assign"
+#: admin/views/admin-page.php:327
+msgid "Save Defaults"
 msgstr ""
 
-#: admin/views/admin-page.php:328
-msgid "featured_image_url"
+#: admin/views/admin-page.php:342
+msgid "Bulk Import from CSV"
 msgstr ""
 
-#: admin/views/admin-page.php:332
-msgid "URL of featured image"
+#: admin/views/admin-page.php:344
+msgid "Import a SearchFIT content-export CSV to create posts in bulk. Rows are matched to existing posts by slug, so re-importing updates in place. Your Webhook Defaults (category, tags, author) are applied to newly created posts."
 msgstr ""
 
-#: admin/views/admin-page.php:345
+#: admin/views/admin-page.php:350
+msgid "Post status"
+msgstr ""
+
+#: admin/views/admin-page.php:352
+msgid "Use status from CSV (published / draft / scheduled)"
+msgstr ""
+
+#: admin/views/admin-page.php:353
+msgid "Force all to Draft"
+msgstr ""
+
+#: admin/views/admin-page.php:354
+msgid "Force all to Pending review"
+msgstr ""
+
+#: admin/views/admin-page.php:355
+msgid "Force all to Publish"
+msgstr ""
+
+#: admin/views/admin-page.php:357
+msgid "When using the CSV status, \"scheduled\" rows with a future date become scheduled posts."
+msgstr ""
+
+#: admin/views/admin-page.php:362
+msgid "If a post with the same slug exists"
+msgstr ""
+
+#: admin/views/admin-page.php:364
+msgid "Update the existing post"
+msgstr ""
+
+#: admin/views/admin-page.php:365
+msgid "Skip the row"
+msgstr ""
+
+#: admin/views/admin-page.php:371
+msgid "Author"
+msgstr ""
+
+#: admin/views/admin-page.php:373
+msgid "Use Webhook Defaults author"
+msgstr ""
+
+#: admin/views/admin-page.php:388
+msgid "Category for imported posts"
+msgstr ""
+
+#: admin/views/admin-page.php:397
+msgid "Defaults to your Webhook Defaults category. Change it here for this import only."
+msgstr ""
+
+#: admin/views/admin-page.php:403
+msgid "Tags for imported posts"
+msgstr ""
+
+#: admin/views/admin-page.php:414
+msgid "Hold Ctrl / Cmd to select multiple. Defaults to your Webhook Defaults tags."
+msgstr ""
+
+#: admin/views/admin-page.php:420
+msgid "CSV file"
+msgstr ""
+
+#: admin/views/admin-page.php:421
+msgid "Choose a CSV file"
+msgstr ""
+
+#: admin/views/admin-page.php:427
+msgid "Drop your CSV here or click to browse"
+msgstr ""
+
+#: admin/views/admin-page.php:437
+msgid "Preview"
+msgstr ""
+
+#: admin/views/admin-page.php:446
+msgid "Showing the first few rows only. Check the columns line up before importing."
+msgstr ""
+
+#: admin/views/admin-page.php:451
+msgid "Start Import"
+msgstr ""
+
+#: admin/views/admin-page.php:477
+msgid "API Documentation"
+msgstr ""
+
+#: admin/views/admin-page.php:478
+msgid "Learn how to use the SearchFIT webhook API"
+msgstr ""
+
+#: admin/views/admin-page.php:480
+msgid "Close"
+msgstr ""
+
+#: admin/views/admin-page.php:496
+msgid "Quick Start"
+msgstr ""
+
+#: admin/views/admin-page.php:498
+msgid "Send a POST request to create articles programmatically. Perfect for automated content workflows."
+msgstr ""
+
+#: admin/views/admin-page.php:517
+msgid "Prefer a one-time bulk load? Close this panel and use the \"Bulk Import from CSV\" section on this page to import a SearchFIT content-export CSV — no code required."
+msgstr ""
+
+#: admin/views/admin-page.php:528
+msgid "Endpoints"
+msgstr ""
+
+#: admin/views/admin-page.php:536
+msgid "List all articles"
+msgstr ""
+
+#: admin/views/admin-page.php:543
+msgid "Get single article"
+msgstr ""
+
+#: admin/views/admin-page.php:550
+msgid "Create a new article"
+msgstr ""
+
+#: admin/views/admin-page.php:557
+msgid "Update an article"
+msgstr ""
+
+#: admin/views/admin-page.php:564
+msgid "Upload media file"
+msgstr ""
+
+#: admin/views/admin-page.php:571
+msgid "Check API status"
+msgstr ""
+
+#: admin/views/admin-page.php:584
+msgid "Authentication"
+msgstr ""
+
+#: admin/views/admin-page.php:586
+msgid "Include your API key in the request header:"
+msgstr ""
+
+#: admin/views/admin-page.php:598
+msgid "You can also use Bearer token:"
+msgstr ""
+
+#: admin/views/admin-page.php:613
+msgid "Request Parameters"
+msgstr ""
+
+#: admin/views/admin-page.php:621
+#: admin/views/admin-page.php:639
+msgid "required"
+msgstr ""
+
+#: admin/views/admin-page.php:623
+msgid "The article title"
+msgstr ""
+
+#: admin/views/admin-page.php:630
+#: admin/views/admin-page.php:648
+#: admin/views/admin-page.php:657
+#: admin/views/admin-page.php:666
+#: admin/views/admin-page.php:675
+#: admin/views/admin-page.php:684
+#: admin/views/admin-page.php:693
+#: admin/views/admin-page.php:702
+#: admin/views/admin-page.php:711
+#: admin/views/admin-page.php:720
+#: admin/views/admin-page.php:729
+#: admin/views/admin-page.php:738
+#: admin/views/admin-page.php:747
+msgid "optional"
+msgstr ""
+
+#: admin/views/admin-page.php:632
+msgid "Post slug. If a post with this slug already exists, it is updated instead of duplicated (idempotent re-publish)."
+msgstr ""
+
+#: admin/views/admin-page.php:641
+msgid "The article content (HTML allowed). Iframes are stripped unless embeds are enabled in settings."
+msgstr ""
+
+#: admin/views/admin-page.php:650
+msgid "Post status: draft, publish, or pending"
+msgstr ""
+
+#: admin/views/admin-page.php:659
+msgid "Article excerpt/summary"
+msgstr ""
+
+#: admin/views/admin-page.php:668
+msgid "SEO meta description. Synced to Yoast SEO, Rank Math, SEOPress, and AIOSEO."
+msgstr ""
+
+#: admin/views/admin-page.php:677
+msgid "SEO focus keyword(s). Synced to all installed SEO plugins."
+msgstr ""
+
+#: admin/views/admin-page.php:686
+msgid "Language code (e.g. en, fr, de). Applied via Polylang or WPML if installed."
+msgstr ""
+
+#: admin/views/admin-page.php:695
+msgid "Category names or IDs. Missing categories are created automatically."
+msgstr ""
+
+#: admin/views/admin-page.php:704
+msgid "Tag names to assign."
+msgstr ""
+
+#: admin/views/admin-page.php:713
+msgid "URL of the featured image. Private/loopback IPs are rejected."
+msgstr ""
+
+#: admin/views/admin-page.php:722
+msgid "Featured image with metadata: { url, alt, caption, title, description } — or { attachment_id } to reuse an existing media item."
+msgstr ""
+
+#: admin/views/admin-page.php:731
+msgid "Inline content images. Each item: { placeholder, url, alt, caption, title, align, size }. Placeholders in content are replaced with rendered <figure> blocks."
+msgstr ""
+
+#: admin/views/admin-page.php:740
+msgid "WordPress user ID to assign as author."
+msgstr ""
+
+#: admin/views/admin-page.php:749
+msgid "Custom meta fields. Underscore-prefixed keys (e.g. _edit_lock, _thumbnail_id) are rejected; non-prefixed keys are stored as searchfit_<key>."
+msgstr ""
+
+#: admin/views/admin-page.php:761
 msgid "Success Response"
 msgstr ""
 
-#: admin/views/admin-page.php:361
-msgid "Full Example"
+#: admin/views/admin-page.php:785
+msgid "Full Examples"
 msgstr ""
 
-#: includes/class-searchfit-webhook.php:93
+#: admin/views/admin-page.php:790
+msgid "List Articles (GET)"
+msgstr ""
+
+#: admin/views/admin-page.php:800
+msgid "Get Single Article (GET)"
+msgstr ""
+
+#: admin/views/admin-page.php:810
+msgid "Create Article (POST)"
+msgstr ""
+
+#: admin/views/admin-page.php:833
+msgid "Upsert by Slug (POST)"
+msgstr ""
+
+#: admin/views/admin-page.php:835
+msgid "Resending the same slug updates the existing post in place — safe to retry. Existing status and author are preserved unless explicitly overridden."
+msgstr ""
+
+#: admin/views/admin-page.php:850
+msgid "Update Article by ID (POST)"
+msgstr ""
+
+#: includes/class-searchfit-importer.php:101
+msgid "No file was uploaded."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:112
+msgid "The upload did not complete. Please try again."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:117
+msgid "Please upload a .csv file exported from SearchFIT."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:126
+msgid "The CSV contains no importable rows."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:180
+msgid "Invalid import job."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:261
+msgid "Could not read the uploaded file."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:267
+msgid "The CSV file appears to be empty."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:281
+msgid "This does not look like a SearchFIT content export. Expected \"Title\" and \"Content\" columns."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:319
+msgid "Could not create the import working directory."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:344
+msgid "Could not prepare the import job."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:347
+msgid "Could not save the import job to disk."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:383
+msgid "This import session has expired. Please upload the file again."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:388
+msgid "The import session is corrupt. Please upload the file again."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:424
+msgid "Row skipped: missing title."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:458
+msgid "Skipped: a post with this slug already exists."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:742
+msgid "Security check failed. Please reload the page."
+msgstr ""
+
+#: includes/class-searchfit-importer.php:745
+msgid "You do not have permission to import content."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:153
+#: includes/class-searchfit-webhook.php:354
 msgid "The article title."
 msgstr ""
 
-#: includes/class-searchfit-webhook.php:99
-msgid "The article content (HTML allowed)."
+#: includes/class-searchfit-webhook.php:159
+msgid "Optional slug. If a post with this slug already exists, it is updated instead of duplicated (idempotent re-publish)."
 msgstr ""
 
-#: includes/class-searchfit-webhook.php:107
-msgid "The post status."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:113
-msgid "The article excerpt."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:119
-msgid "Array of category names or IDs."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:125
-msgid "Array of tag names."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:131
-msgid "URL of the featured image."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:137
-msgid "Featured image with metadata."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:142
-msgid "Array of content images."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:147
-msgid "Custom meta fields."
-msgstr ""
-
-#: includes/class-searchfit-webhook.php:171
-msgid "API key is required. Include it in the X-SearchFIT-API-Key header."
+#: includes/class-searchfit-webhook.php:169
+#: includes/class-searchfit-webhook.php:366
+msgid "The article content (HTML allowed; iframes restricted to embed allowlist when embeds are enabled)."
 msgstr ""
 
 #: includes/class-searchfit-webhook.php:181
-msgid "API key has not been configured on this site."
+msgid "The post status. When omitted: an existing post keeps its status, a new post uses the default from the plugin settings."
 msgstr ""
 
-#: includes/class-searchfit-webhook.php:189
-msgid "Invalid API key."
+#: includes/class-searchfit-webhook.php:187
+#: includes/class-searchfit-webhook.php:380
+msgid "The article excerpt."
 msgstr ""
 
-#: includes/class-searchfit-webhook.php:311
+#: includes/class-searchfit-webhook.php:193
+#: includes/class-searchfit-webhook.php:386
+msgid "SEO meta description (synced to Yoast / Rank Math / SEOPress / AIOSEO)."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:199
+#: includes/class-searchfit-webhook.php:392
+msgid "SEO focus keyword (synced to installed SEO plugins)."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:205
+#: includes/class-searchfit-webhook.php:398
+msgid "Language code (e.g. en, fr, de). Applied via Polylang/WPML when installed."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:211
+#: includes/class-searchfit-webhook.php:404
+msgid "The author user ID."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:217
+#: includes/class-searchfit-webhook.php:410
+msgid "Array of category names or IDs."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:223
+#: includes/class-searchfit-webhook.php:416
+msgid "Array of tag names."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:229
+#: includes/class-searchfit-webhook.php:422
+msgid "URL of the featured image."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:234
+#: includes/class-searchfit-webhook.php:427
+msgid "Featured image with metadata."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:239
+#: includes/class-searchfit-webhook.php:432
+msgid "Array of content images."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:244
+#: includes/class-searchfit-webhook.php:437
+msgid "Custom meta fields. Underscore-prefixed keys hit a denylist of WP-internal fields and are rejected."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:269
+msgid "Invalid status. Use draft, publish, or pending."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:288
+msgid "Number of articles per page (max 100)."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:296
+msgid "Page number."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:304
+msgid "Filter by post status."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:310
+msgid "Filter by author ID."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:316
+msgid "Search term."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:324
+msgid "Sort by field."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:332
+msgid "Sort order."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:348
+msgid "The post ID to update."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:360
+msgid "Optional new slug for the post."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:374
+msgid "The post status (preserves existing if not provided)."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:453
+msgid "URL of the file to upload."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:459
+msgid "Media title."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:465
+msgid "Image alt text."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:471
+msgid "Media caption."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:477
+msgid "Media description."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:483
+msgid "Author user ID for the media."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:648
+#: includes/class-searchfit-webhook.php:974
+msgid "Post not found."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:780
+#: includes/class-searchfit-webhook.php:1038
+#: includes/class-searchfit-webhook.php:1184
+msgid "Invalid author ID specified."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:936
+msgid "Article updated successfully (matched by slug)."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:937
 msgid "Article created successfully."
 msgstr ""
 
-#: includes/class-searchfit-webhook.php:543
+#: includes/class-searchfit-webhook.php:1135
+msgid "Article updated successfully."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:1196
+msgid "Refusing to fetch URL: host is not publicly resolvable."
+msgstr ""
+
+#. translators: %s: error message.
+#: includes/class-searchfit-webhook.php:1209
+#, php-format
+msgid "Failed to download file: %s"
+msgstr ""
+
+#. translators: %s: error message.
+#: includes/class-searchfit-webhook.php:1264
+#, php-format
+msgid "Failed to upload file: %s"
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:1298
+msgid "Media uploaded successfully."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:1556
 msgid "SearchFIT webhook is operational."
+msgstr ""
+
+#: includes/class-searchfit-webhook.php:2046
+msgid "Refusing to follow redirect to a non-public address."
+msgstr ""
+
+#: searchfit.php:303
+msgid "Failed to copy"
+msgstr ""
+
+#: searchfit.php:304
+msgid "Are you sure you want to regenerate the API key? The old key will stop working immediately."
+msgstr ""
+
+#: searchfit.php:305
+msgid "Regenerating..."
+msgstr ""
+
+#: searchfit.php:306
+msgid "Failed to regenerate API key. Please try again."
+msgstr ""
+
+#: searchfit.php:307
+msgid "Choose a SearchFIT CSV export to import."
+msgstr ""
+
+#: searchfit.php:308
+msgid "Uploading and reading CSV…"
+msgstr ""
+
+#: searchfit.php:309
+msgid "Importing…"
+msgstr ""
+
+#: searchfit.php:310
+msgid "Import all rows from this CSV now?"
+msgstr ""
+
+#: searchfit.php:311
+msgid "Import complete."
+msgstr ""
+
+#: searchfit.php:312
+msgid "Import failed. Please try again."
+msgstr ""
+
+#: searchfit.php:313
+msgid "created"
+msgstr ""
+
+#: searchfit.php:314
+msgid "updated"
+msgstr ""
+
+#: searchfit.php:315
+msgid "skipped"
+msgstr ""
+
+#: searchfit.php:316
+msgid "failed"
+msgstr ""
+
+#: searchfit.php:330
+msgid "Security check failed."
+msgstr ""
+
+#: searchfit.php:339
+msgid "You do not have permission to perform this action."
+msgstr ""
+
+#: searchfit.php:352
+msgid "API key regenerated successfully."
+msgstr ""
+
+#: searchfit.php:368
+msgid "Settings"
+msgstr ""
+
+#: searchfit.php:392
+msgid "Documentation"
+msgstr ""
+
+#: searchfit.php:397
+msgid "Support"
 msgstr ""

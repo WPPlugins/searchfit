@@ -1,9 +1,9 @@
 <?php
 /**
  * Plugin Name:       SearchFIT
- * Plugin URI:        https://searchfit.ai/extensions/wordpress
+ * Plugin URI:        https://searchfit.ai/integrations/wordpress
  * Description:       Automate your WordPress content with AI. Receive articles via secure webhook API, or bulk-import a SearchFIT content-export CSV — creating posts with images, categories, and tags. Perfect for ChatGPT, Claude, and AI content workflows.
- * Version:           1.4.0
+ * Version:           1.4.1
  * Author:            SearchFIT
  * Author URI:        https://searchfit.ai
  * License:           GPL v2 or later
@@ -11,7 +11,6 @@
  * Text Domain:       searchfit
  * Domain Path:       /languages
  * Requires at least: 5.0
- * Tested up to:      6.9
  * Requires PHP:      7.4
  *
  * @package SearchFIT
@@ -37,7 +36,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define plugin constants.
-define( 'SEARCHFIT_VERSION', '1.4.0' );
+define( 'SEARCHFIT_VERSION', '1.4.1' );
 define( 'SEARCHFIT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SEARCHFIT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SEARCHFIT_PLUGIN_FILE', __FILE__ );

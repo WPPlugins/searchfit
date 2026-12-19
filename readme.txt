@@ -3,9 +3,9 @@ Contributors: searchfitai
 Donate link: https://searchfit.ai
 Tags: seo, ai, content automation, webhook, api
 Requires at least: 5.0
-Tested up to: 6.9
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -111,6 +111,21 @@ No application-level rate limit. Your host or WAF may enforce one.
 
 == Changelog ==
 
+= 1.4.1 =
+* Compatibility: tested with WordPress 7.2.
+* Fix: Re-publishing an article by slug without a `status` no longer turns a live, scheduled, or private post back into a draft.
+* Fix: The "Default post status" setting is now used when a request omits `status`. It was previously ignored and every such post was created as a draft.
+* Fix: Re-importing a draft as `scheduled` no longer publishes it immediately.
+* Fix: Scheduled dates that include a timezone (for example a trailing Z) are converted to the site's timezone.
+* Fix: Backslashes in titles, content, and custom meta are preserved.
+* Fix: JSON-LD containing quotes, accents, or line breaks is no longer corrupted. Re-publish affected articles to repair them.
+* Fix: Allowed video and audio embeds sent through the webhook are no longer stripped when embeds are enabled.
+* Fix: An article whose slug matches a media item no longer overwrites that media item.
+* Security: Image downloads re-check every redirect and refuse internal addresses; shared address space (100.64.0.0/10) is also refused.
+* Security: Stricter iframe source check and image alignment values.
+* Security: Invalid `status` values are rejected with a 400 error, and `per_page` is capped at 100 as documented.
+* Security: Abandoned CSV import files are deleted after a day.
+
 = 1.4.0 =
 * New: Bulk CSV import — a second ingestion mode alongside the webhook. Import a SearchFIT content-export CSV (Title, Slug, Type, Status, Locale, Target Keyword, Meta Description, Content, and more) directly from the admin screen, with a preview of the file before importing.
 * New: SearchFIT exports the Content column as Markdown, so the importer converts it to clean post HTML automatically — no format choice to make.
@@ -152,6 +167,9 @@ No application-level rate limit. Your host or WAF may enforce one.
 
 == Upgrade Notice ==
 
+= 1.4.1 =
+Important fixes: re-publishing no longer unpublishes live posts, and re-imported scheduled posts no longer go live early. The "Default post status" setting now takes effect, so check it before updating.
+
 = 1.4.0 =
 Adds bulk CSV import — upload a SearchFIT content-export CSV from the admin screen (with preview, slug-matched upsert, and batched progress) alongside the existing webhook. UI consistency fixes. Recommended.
 
@@ -192,4 +210,4 @@ curl -X POST "https://yoursite.com/wp-json/searchfit/v1/articles" \
 
 == Privacy Policy ==
 
-SearchFIT does not collect or transmit any personal data. API keys and the webhook activity log are stored in the WordPress database and never sent to external servers.
+SearchFIT does not transmit any personal data. The API key and an activity log of the last 100 webhook calls, including the IP address of the caller, are stored in your WordPress database and never sent to external servers.
