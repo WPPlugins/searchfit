@@ -1,47 +1,52 @@
-=== SearchFIT ===
+=== SearchFIT – Content Publishing & AI SEO for ChatGPT, Claude, Gemini and more ===
 Contributors: searchfitai
 Donate link: https://searchfit.ai
-Tags: seo, ai, content automation, webhook, api
+Tags: ai visibility, ai seo, ai content, content automation, chatgpt
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Secure REST webhook and bulk CSV importer to publish posts to WordPress from AI tools, automation pipelines, or custom apps.
+Publish content from SearchFIT to WordPress and help your brand get found in Google, ChatGPT, Claude, Gemini, Perplexity, Grok, Copilot and more.
 
 == Description ==
 
-SearchFIT gives you two ways to get content into WordPress. **Webhook mode** exposes a REST endpoint that lets you create, update, and list posts using an API key — accepting an incoming payload as-is. **Import mode** lets an administrator bulk-import a SearchFIT content-export CSV straight from the admin screen. Designed for AI content workflows (ChatGPT, Claude, Perplexity), no-code automation (Zapier, Make, n8n), and headless setups.
+People now ask AI for answers as well as searching Google. SearchFIT helps you publish the content that gets your brand found in both: Google, ChatGPT, Claude, Gemini, Perplexity, Grok, Copilot, and more.
 
-= Features =
+This plugin sends that content straight to WordPress, so you don't have to copy and paste articles. There are two ways to use it:
 
-* Two ingestion modes: accept an incoming webhook payload as-is, or bulk-import a SearchFIT content-export CSV
-* Bulk CSV import with Markdown-to-HTML conversion, processed in batches with a live progress bar
-* Slug-matched import — re-importing the same CSV updates existing posts instead of duplicating
-* Auto-generated cryptographic API key with one-click regeneration
-* Create, list, read, and update posts via REST
-* Slug-based upsert — re-publishing the same slug updates the existing post instead of duplicating
-* Featured images and inline content images downloaded from URLs you supply
-* Category and tag management (creates missing categories on the fly)
-* Custom post meta with a denylist for WordPress-internal keys
-* SEO meta sync to Yoast SEO, Rank Math, SEOPress, and All in One SEO
-* Multilingual support via Polylang and WPML
-* JSON-LD `<script>` blocks extracted, validated, and re-emitted in `<head>`
-* Optional embed allowlist for YouTube / Vimeo / SoundCloud / Spotify / Loom / TikTok / Apple Podcasts / Dailymotion
-* Settings UI for default post status, author, category, tags, embeds, hero deduplication
-* Health check endpoint and activity log
+* **Webhook:** send articles to your site from SearchFIT, Zapier, Make, n8n, or your own code. They arrive as normal WordPress posts.
+* **CSV import:** upload a SearchFIT content export and create all the posts at once, with a preview before anything is saved.
+
+New posts are saved as drafts unless you choose otherwise, so you can review them first.
+
+= What it does =
+
+* Creates and updates posts, with categories, tags, excerpt, and author
+* Adds featured and inline images to your Media Library
+* Updates the existing post when you send the same slug again, so you don't get duplicates
+* Fills in the meta description and focus keyword for Yoast SEO, Rank Math, SEOPress, and All in One SEO (4.9.9 or newer)
+* Sets the post language with Polylang or WPML
+* Adds your JSON-LD structured data to the page
+* Converts Markdown to clean HTML during CSV import
+* Keeps scheduled dates from your CSV
+* Lets you set a default status, author, category, and tags
+
+= Do I need a SearchFIT account? =
+
+No. The webhook works with any tool that can send an HTTP request, and the API key is created on your own site. CSV import expects the column names used by a SearchFIT export.
+
+[SearchFIT](https://searchfit.ai) is also a separate online platform with AI visibility tracking, AI article writing, analytics, backlinks, technical audits, and social listening. Those features are part of the platform and are not included in this plugin.
 
 = Security =
 
-* Cryptographic API key (`random_bytes`) with timing-safe comparison
-* SSRF guard — outbound URL fetches reject private, loopback, link-local, and reserved IPs (IPv4 and IPv6)
-* Custom-meta denylist blocks attempts to write `_edit_lock`, `_thumbnail_id`, `_wp_*` and other WP internals
-* Iframes are off by default; when enabled, restricted to a strict host allowlist and src forced to https
-* JSON-LD payloads are JSON-validated and re-encoded with `JSON_HEX_TAG` flags before storage
-* Settings save flows through the WordPress Settings API (CSRF nonce + sanitize callbacks)
-* WAF-friendly: auth runs inside handlers (so failed requests don't trigger Wordfence/Sucuri lockout heuristics); POST-only methods (no PUT/PATCH); public health endpoint
+* Reading or publishing content through the webhook requires a random API key, which you can replace at any time
+* HTML is filtered by WordPress, and scripts are removed
+* Image downloads from private or internal network addresses are refused
+* Video and audio embeds are off by default, and limited to well-known services when you turn them on
+* Only administrators can see the key, change settings, or import a CSV
 
 == Installation ==
 
@@ -55,8 +60,14 @@ SearchFIT gives you two ways to get content into WordPress. **Webhook mode** exp
 = What's the difference between the two modes? =
 **Webhook mode** receives content pushed to your site over the REST API in real time — ideal for automated pipelines. **Import mode** is a one-off bulk operation: you upload a SearchFIT content-export CSV from the admin screen and it creates the posts. Both produce ordinary WordPress posts and share the same defaults (category, tags, author).
 
+= Does the plugin track my AI visibility? =
+No. The plugin publishes content. Tracking how often AI engines mention your brand happens in the separate [SearchFIT platform](https://searchfit.ai).
+
+= Can ChatGPT or Claude publish to my site? =
+Yes, through the webhook. Use a tool that can send an HTTP request, such as a custom GPT action, Claude Code, Zapier, Make, or n8n. A normal chat window can't publish on its own.
+
 = What format is the CSV, and how are columns mapped? =
-It's the SearchFIT content export. Expected columns: Title, Slug, Type, Status, Locale, Target Keyword, Meta Description, Word Count, Read Time (min), Article Score, Keyword Difficulty, Search Volume, Scheduled Date, Content. Title → post title, Slug → post slug, Content → post body, Meta Description + Target Keyword → SEO fields (synced to Yoast / Rank Math / SEOPress / AIOSEO), Locale → language (via Polylang/WPML). The remaining analytical columns are stored as `searchfit_*` post meta so nothing is lost. Only Title and Content are strictly required.
+It's the SearchFIT content export. Expected columns: Title, Slug, Type, Status, Locale, Target Keyword, Meta Description, Word Count, Read Time (min), Article Score, Keyword Difficulty, Search Volume, Scheduled Date, Content. Title → post title, Slug → post slug, Content → post body, Meta Description + Target Keyword → SEO fields (synced to Yoast SEO, Rank Math, SEOPress, and All in One SEO), Locale → language (via Polylang/WPML). The remaining analytical columns are stored as `searchfit_*` post meta so nothing is lost. Only Title and Content are strictly required.
 
 = Do I need to choose a content format when importing? =
 No. SearchFIT exports the Content column as Markdown, so the importer converts it to clean post HTML for you automatically — there's nothing to configure.
@@ -110,6 +121,10 @@ No application-level rate limit. Your host or WAF may enforce one.
 3. Endpoint reference.
 
 == Changelog ==
+
+= 1.4.2 =
+* Fix: Meta description and focus keyword now reach All in One SEO 4.9.9 and newer. Other All in One SEO settings on the post are left unchanged.
+* Docs: Clearer plugin description and tags.
 
 = 1.4.1 =
 * Compatibility: tested with WordPress 7.2.
@@ -166,6 +181,9 @@ No application-level rate limit. Your host or WAF may enforce one.
 * Initial release: webhook article creation, API key auth, featured + content images, categories, tags, draft/pending/publish, health check, activity log.
 
 == Upgrade Notice ==
+
+= 1.4.2 =
+Meta descriptions and focus keywords now sync to All in One SEO 4.9.9 and newer.
 
 = 1.4.1 =
 Important fixes: re-publishing no longer unpublishes live posts, and re-imported scheduled posts no longer go live early. The "Default post status" setting now takes effect, so check it before updating.

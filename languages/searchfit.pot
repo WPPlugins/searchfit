@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-19T12:29:24+00:00\n"
-"Project-Id-Version: SearchFIT 1.4.1\n"
+"POT-Creation-Date: 2026-12-19T12:42:00+00:00\n"
+"Project-Id-Version: SearchFIT 1.4.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/searchfit\n"
 "X-Domain: searchfit\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -31,7 +31,7 @@ msgstr ""
 
 #. Description of the plugin
 #: searchfit.php:5
-msgid "Automate your WordPress content with AI. Receive articles via secure webhook API, or bulk-import a SearchFIT content-export CSV — creating posts with images, categories, and tags. Perfect for ChatGPT, Claude, and AI content workflows."
+msgid "Publish articles to WordPress from SearchFIT, AI tools, or automations through a REST webhook, or bulk-import them from a CSV."
 msgstr ""
 
 #. Author URI of the plugin
@@ -725,7 +725,7 @@ msgstr ""
 msgid "SearchFIT webhook is operational."
 msgstr ""
 
-#: includes/class-searchfit-webhook.php:2046
+#: includes/class-searchfit-webhook.php:2108
 msgid "Refusing to follow redirect to a non-public address."
 msgstr ""
 

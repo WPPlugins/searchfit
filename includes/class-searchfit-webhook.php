@@ -1918,6 +1918,68 @@ class SearchFIT_Webhook {
             update_post_meta( $post_id, '_seopress_analysis_target_kw', wp_slash( $keywords ) );
             update_post_meta( $post_id, '_aioseop_keywords', wp_slash( $keywords ) );
         }
+
+        $this->sync_aioseo( $post_id, $description, $keywords );
+    }
+
+    /**
+     * Sync to current All in One SEO, which keeps its data in its own table and
+     * ignores the legacy _aioseop_* post meta.
+     *
+     * Limited to 4.9.9+, where Post::savePost() changes only the fields passed
+     * in; earlier releases could reset the post's other SEO settings. The title
+     * is left alone so the site's own title format keeps applying.
+     *
+     * @param int    $post_id
+     * @param string $description Sanitized description, or ''.
+     * @param string $keywords    Sanitized focus keyword, or ''.
+     */
+    private function sync_aioseo( $post_id, $description, $keywords ) {
+        $model = '\\AIOSEO\\Plugin\\Common\\Models\\Post';
+        if (
+            ! defined( 'AIOSEO_VERSION' )
+            || version_compare( AIOSEO_VERSION, '4.9.9', '<' )
+            || ! is_callable( array( $model, 'savePost' ) )
+            || ! is_callable( array( $model, 'getPost' ) )
+        ) {
+            return;
+        }
+
+        // Another plugin's internals must never break publishing.
+        try {
+            $data = array();
+            if ( '' !== $description ) {
+                $data['description'] = $description;
+            }
+            if ( '' !== $keywords ) {
+                if ( version_compare( AIOSEO_VERSION, '5.0', '>=' ) ) {
+                    $data['focus_keyword'] = $keywords;
+                } else {
+                    // 4.x stores focus and additional keyphrases together, so
+                    // start from the saved value to keep the additional ones.
+                    $saved      = call_user_func( array( $model, 'getPost' ), $post_id );
+                    $keyphrases = isset( $saved->keyphrases ) ? $saved->keyphrases : array();
+                    $keyphrases = is_string( $keyphrases ) ? json_decode( $keyphrases, true ) : json_decode( wp_json_encode( $keyphrases ), true );
+                    $keyphrases = is_array( $keyphrases ) ? $keyphrases : array();
+                    if ( ! isset( $keyphrases['focus'] ) || ! is_array( $keyphrases['focus'] ) ) {
+                        $keyphrases['focus'] = array(
+                            'score'    => 0,
+                            'analysis' => array(),
+                        );
+                    }
+                    $keyphrases['focus']['keyphrase'] = $keywords;
+                    if ( ! isset( $keyphrases['additional'] ) ) {
+                        $keyphrases['additional'] = array();
+                    }
+                    $data['keyphrases'] = $keyphrases;
+                }
+            }
+            if ( ! empty( $data ) ) {
+                call_user_func( array( $model, 'savePost' ), $post_id, $data );
+            }
+        } catch ( \Throwable $e ) {
+            return;
+        }
     }
 
     /**
